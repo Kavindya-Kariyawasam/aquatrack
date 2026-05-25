@@ -33,12 +33,10 @@ export async function POST(req: NextRequest) {
     await dbConnect();
 
     const nextStatus =
-      targetStatus || (approve ? "absent-approved" : "absent-unrequested");
+      targetStatus || (approve ? "absent-approved" : "rejected");
 
     if (
-      !["absent-requested", "absent-approved", "absent-unrequested"].includes(
-        nextStatus,
-      )
+      !["absent-requested", "absent-approved", "rejected"].includes(nextStatus)
     ) {
       return NextResponse.json(
         { error: "Invalid target status" },
@@ -55,11 +53,23 @@ export async function POST(req: NextRequest) {
     if (nextStatus === "absent-approved") {
       updateDoc.$set.approvedBy = authUser.userId;
       updateDoc.$set.approvedAt = new Date();
+      updateDoc.$unset = {
+        ...(updateDoc.$unset || {}),
+        rejectedAt: "",
+      };
+    } else if (nextStatus === "rejected") {
+      updateDoc.$set.rejectedAt = new Date();
+      updateDoc.$unset = {
+        ...(updateDoc.$unset || {}),
+        approvedBy: "",
+        approvedAt: "",
+      };
     } else {
       updateDoc.$unset = {
         ...(updateDoc.$unset || {}),
         approvedBy: "",
         approvedAt: "",
+        rejectedAt: "",
       };
     }
 

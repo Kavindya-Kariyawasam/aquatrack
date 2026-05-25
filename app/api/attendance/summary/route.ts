@@ -53,23 +53,31 @@ export async function GET(req: NextRequest) {
       const present = records.filter(
         (record) => record.status === "present",
       ).length;
-      const absent = records.length - present;
+      const absent = records.filter(
+        (record) =>
+          record.status !== "present" &&
+          record.status !== "absent-requested" &&
+          record.status !== "rejected",
+      ).length;
       const pending = records.filter(
         (record) => record.status === "absent-requested",
       ).length;
       const rejected = records.filter(
-        (record) => record.status === "absent-unrequested",
+        (record) => record.status === "rejected",
       ).length;
       const byLeaveType: Record<string, number> = {};
+      const attendanceRecords = records.filter(
+        (record) => record.status !== "rejected",
+      );
 
-      for (const record of records) {
+      for (const record of attendanceRecords) {
         if (!record.leaveType || record.status !== "absent-approved") continue;
         byLeaveType[record.leaveType] =
           (byLeaveType[record.leaveType] || 0) + 1;
       }
 
       const markedDates = new Set(
-        records.map((record) => toIsoDate(record.date)),
+        attendanceRecords.map((record) => toIsoDate(record.date)),
       ).size;
 
       return NextResponse.json({
@@ -137,9 +145,15 @@ export async function GET(req: NextRequest) {
       if (record.status === "present") target.present += 1;
       if (record.status === "absent-approved") target.approved += 1;
       if (record.status === "absent-requested") target.pending += 1;
-      if (record.status === "absent-unrequested") target.rejected += 1;
+      if (record.status === "rejected") target.rejected += 1;
 
-      if (record.status !== "present") target.absent += 1;
+      if (
+        record.status !== "present" &&
+        record.status !== "absent-requested" &&
+        record.status !== "rejected"
+      ) {
+        target.absent += 1;
+      }
 
       if (record.leaveType && record.status === "absent-approved") {
         target.byLeaveType[record.leaveType] =

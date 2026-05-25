@@ -7,6 +7,7 @@ export interface IAttendance {
   type: "swimming" | "land";
   status:
     | "present"
+    | "rejected"
     | "absent-unrequested"
     | "absent-requested"
     | "absent-approved";
@@ -39,6 +40,7 @@ const attendanceSchema = new Schema<IAttendance>(
       type: String,
       enum: [
         "present",
+        "rejected",
         "absent-unrequested",
         "absent-requested",
         "absent-approved",

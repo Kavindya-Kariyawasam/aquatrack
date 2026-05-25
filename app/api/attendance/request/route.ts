@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     const records = await Attendance.find({
       userId: authUser.userId,
       status: {
-        $in: ["absent-requested", "absent-approved", "absent-unrequested"],
+        $in: ["absent-requested", "absent-approved", "rejected"],
       },
     })
       .sort({ date: -1 })

@@ -21,6 +21,7 @@ type AttendanceRecord = {
   type: "swimming" | "land";
   status:
     | "present"
+    | "rejected"
     | "absent-requested"
     | "absent-approved"
     | "absent-unrequested";
@@ -85,18 +86,19 @@ type LeaveLogFilter =
   | "all"
   | "absent-requested"
   | "absent-approved"
-  | "absent-unrequested";
+  | "rejected";
 type AttendanceLogFilter =
   | "all"
   | "present"
   | "absent-unrequested"
   | "absent-approved";
 
-type RejectResolution = "present" | "absent-unrequested";
+type RejectResolution = "present" | "rejected";
 
 const STATUS_STYLES: Record<string, string> = {
   "absent-requested": "text-yellow-300",
   "absent-approved": "text-green-400",
+  rejected: "text-red-400",
   "absent-unrequested": "text-red-400",
   present: "text-blue-300",
 };
@@ -104,7 +106,8 @@ const STATUS_STYLES: Record<string, string> = {
 const STATUS_LABELS: Record<string, string> = {
   present: "Present",
   "absent-approved": "Approved Leave",
-  "absent-requested": "Absent (Pending/Rejected Leave)",
+  "absent-requested": "Pending Leave Request",
+  rejected: "Rejected Leave",
   "absent-unrequested": "Absent",
 };
 
@@ -112,12 +115,14 @@ const STATUS_SHORT_LABELS: Record<string, string> = {
   present: "P",
   "absent-approved": "AL",
   "absent-requested": "ABS",
+  rejected: "RJ",
   "absent-unrequested": "ABS",
 };
 
 const STATUS_BADGE_STYLES: Record<string, string> = {
   "absent-requested": "bg-red-500/15 text-red-300 border-red-500/30",
   "absent-approved": "bg-green-500/15 text-green-300 border-green-500/30",
+  rejected: "bg-red-500/15 text-red-300 border-red-500/30",
   "absent-unrequested": "bg-red-500/15 text-red-300 border-red-500/30",
   present: "bg-blue-500/15 text-blue-300 border-blue-500/30",
 };
@@ -215,7 +220,7 @@ export default function AttendancePage() {
   const [pendingRejectRecord, setPendingRejectRecord] =
     useState<AttendanceRecord | null>(null);
   const [rejectResolution, setRejectResolution] =
-    useState<RejectResolution>("absent-unrequested");
+    useState<RejectResolution>("rejected");
   const [attendanceEditRecord, setAttendanceEditRecord] =
     useState<AttendanceRecord | null>(null);
   const [attendanceEditStatus, setAttendanceEditStatus] = useState<
@@ -730,6 +735,7 @@ export default function AttendancePage() {
 
   const selectedDateRecords = useMemo(() => {
     return calendarRecords
+      .filter((record) => record.status !== "rejected")
       .filter(
         (record) =>
           toIsoDate(record.date) === managerDate && record.type === managerType,
@@ -753,7 +759,7 @@ export default function AttendancePage() {
 
   const managerLeaveLogRecords = useMemo(() => {
     const leaveRecords = records.filter((record) =>
-      ["absent-requested", "absent-approved", "absent-unrequested"].includes(
+      ["absent-requested", "absent-approved", "rejected"].includes(
         record.status,
       ),
     );
@@ -995,7 +1001,7 @@ export default function AttendancePage() {
 
   const setLeaveRequestStatus = async (
     record: AttendanceRecord,
-    targetStatus: "absent-requested" | "absent-unrequested",
+    targetStatus: "absent-requested" | "rejected",
   ) => {
     if (targetStatus === "absent-requested" && getIsPastDate(record.date)) {
       toast.error("Cannot set pending on a past date");
@@ -1041,8 +1047,8 @@ export default function AttendancePage() {
   const confirmRejectResolution = async () => {
     if (!pendingRejectRecord) return;
 
-    if (rejectResolution === "absent-unrequested") {
-      await setLeaveRequestStatus(pendingRejectRecord, "absent-unrequested");
+    if (rejectResolution === "rejected") {
+      await setLeaveRequestStatus(pendingRejectRecord, "rejected");
     } else {
       setIsMarking(true);
       try {
@@ -1898,7 +1904,7 @@ export default function AttendancePage() {
               { value: "all", label: "All" },
               { value: "absent-requested", label: "Pending" },
               { value: "absent-approved", label: "Approved" },
-              { value: "absent-unrequested", label: "Rejected" },
+              { value: "rejected", label: "Rejected" },
             ]}
           />
         </div>
@@ -1997,16 +2003,16 @@ export default function AttendancePage() {
                             <button
                               type="button"
                               title={
-                                record.status === "absent-unrequested"
+                                record.status === "rejected"
                                   ? "Rejected"
                                   : "Set rejected"
                               }
                               onClick={() => {
                                 setPendingRejectRecord(record);
-                                setRejectResolution("absent-unrequested");
+                                setRejectResolution("rejected");
                               }}
                               className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-                                record.status === "absent-unrequested"
+                                record.status === "rejected"
                                   ? "border-red-500/70 bg-red-500/25 text-red-300"
                                   : "border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20"
                               }`}
@@ -2446,7 +2452,7 @@ export default function AttendancePage() {
                   setRejectResolution(e.target.value as RejectResolution)
                 }
                 options={[
-                  { value: "absent-unrequested", label: "Absent" },
+                  { value: "rejected", label: "Rejected" },
                   { value: "present", label: "Present" },
                 ]}
               />
