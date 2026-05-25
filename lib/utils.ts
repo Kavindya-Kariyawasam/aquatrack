@@ -5,6 +5,37 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export type AttendanceStatus =
+  | "present"
+  | "absent"
+  | "absent-requested"
+  | "absent-approved"
+  | "rejected";
+
+export function normalizeAttendanceStatus(
+  status: string | null | undefined,
+): AttendanceStatus {
+  const normalized = String(status || "")
+    .trim()
+    .toLowerCase();
+
+  if (normalized === "absent-unrequested") {
+    return "absent";
+  }
+
+  if (
+    normalized === "present" ||
+    normalized === "absent" ||
+    normalized === "absent-requested" ||
+    normalized === "absent-approved" ||
+    normalized === "rejected"
+  ) {
+    return normalized;
+  }
+
+  return "present";
+}
+
 // Convert time string to seconds for comparison
 export function timeToSeconds(time: string): number {
   const parts = time.split(":");

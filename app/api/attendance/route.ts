@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
 import { LEAVE_TYPES } from "@/lib/constants";
+import { normalizeAttendanceStatus } from "@/lib/utils";
 import Attendance from "@/models/Attendance";
 import User from "@/models/User";
 
@@ -27,7 +28,13 @@ export async function GET(req: NextRequest) {
       : { userId: authUser.userId };
 
     if (statusFilter) {
-      query.status = statusFilter;
+      const normalizedStatus = normalizeAttendanceStatus(statusFilter);
+
+      if (normalizedStatus === "absent") {
+        query.status = { $in: ["absent", "absent-unrequested"] };
+      } else if (statusFilter === normalizedStatus) {
+        query.status = normalizedStatus;
+      }
     }
 
     if (/^\d{4}-\d{2}$/.test(monthFilter)) {
@@ -41,12 +48,18 @@ export async function GET(req: NextRequest) {
     }
 
     const records = await Attendance.find(query).sort({ date: -1 }).lean();
+    const normalizedRecords = records.map((record) => ({
+      ...record,
+      status: normalizeAttendanceStatus(record.status),
+    }));
 
     if (!canViewAll) {
-      return NextResponse.json({ success: true, records });
+      return NextResponse.json({ success: true, records: normalizedRecords });
     }
 
-    const userIds = Array.from(new Set(records.map((record) => record.userId)));
+    const userIds = Array.from(
+      new Set(normalizedRecords.map((record) => record.userId)),
+    );
     const users = await User.find({ _id: { $in: userIds } })
       .select("profile email")
       .lean();
@@ -63,7 +76,7 @@ export async function GET(req: NextRequest) {
       }),
     );
 
-    const recordsWithNames = records.map((record) => ({
+    const recordsWithNames = normalizedRecords.map((record) => ({
       ...record,
       userName: userLookup.get(record.userId) || record.userId,
     }));
@@ -116,13 +129,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (
-      !["present", "absent-unrequested", "absent-approved"].includes(status)
-    ) {
+    const normalizedStatus =
+      status === "absent-unrequested" ? "absent" : status;
+
+    if (!["present", "absent", "absent-approved"].includes(normalizedStatus)) {
       return NextResponse.json(
         {
-          error:
-            "Status must be present, absent-approved, or absent-unrequested",
+          error: "Status must be present, absent, or absent-approved",
         },
         { status: 400 },
       );
@@ -141,10 +154,10 @@ export async function POST(req: NextRequest) {
     await dbConnect();
 
     const updateDoc: Record<string, Record<string, unknown>> = {
-      $set: { status },
+      $set: { status: normalizedStatus },
     };
 
-    if (status === "absent-approved") {
+    if (normalizedStatus === "absent-approved") {
       updateDoc.$set.leaveType = leaveType;
       updateDoc.$set.reason = reason.slice(0, 200);
     } else {

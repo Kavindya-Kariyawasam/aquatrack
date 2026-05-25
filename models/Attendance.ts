@@ -8,7 +8,7 @@ export interface IAttendance {
   status:
     | "present"
     | "rejected"
-    | "absent-unrequested"
+    | "absent"
     | "absent-requested"
     | "absent-approved";
   leaveType?: "exam" | "assignment" | "personal-day" | "other" | "";
@@ -41,7 +41,7 @@ const attendanceSchema = new Schema<IAttendance>(
       enum: [
         "present",
         "rejected",
-        "absent-unrequested",
+        "absent",
         "absent-requested",
         "absent-approved",
       ],

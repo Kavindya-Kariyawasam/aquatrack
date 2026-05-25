@@ -3,6 +3,7 @@ import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
 import Attendance from "@/models/Attendance";
 import User from "@/models/User";
+import { normalizeAttendanceStatus } from "@/lib/utils";
 
 function getMonthBounds(monthText: string): { startDate: Date; endDate: Date } {
   const now = new Date();
@@ -45,28 +46,29 @@ export async function GET(req: NextRequest) {
     }
 
     const records = await Attendance.find(query).lean();
+    const normalizedRecords = records.map((record) => ({
+      ...record,
+      status: normalizeAttendanceStatus(record.status),
+    }));
 
     if (!canViewAll) {
-      const approved = records.filter(
+      const approved = normalizedRecords.filter(
         (record) => record.status === "absent-approved",
       ).length;
-      const present = records.filter(
+      const present = normalizedRecords.filter(
         (record) => record.status === "present",
       ).length;
-      const absent = records.filter(
-        (record) =>
-          record.status !== "present" &&
-          record.status !== "absent-requested" &&
-          record.status !== "rejected",
+      const absent = normalizedRecords.filter(
+        (record) => record.status === "absent",
       ).length;
-      const pending = records.filter(
+      const pending = normalizedRecords.filter(
         (record) => record.status === "absent-requested",
       ).length;
-      const rejected = records.filter(
+      const rejected = normalizedRecords.filter(
         (record) => record.status === "rejected",
       ).length;
       const byLeaveType: Record<string, number> = {};
-      const attendanceRecords = records.filter(
+      const attendanceRecords = normalizedRecords.filter(
         (record) => record.status !== "rejected",
       );
 
@@ -134,7 +136,7 @@ export async function GET(req: NextRequest) {
 
     const markedDatesByUser = new Map<string, Set<string>>();
 
-    for (const record of records) {
+    for (const record of normalizedRecords) {
       const target = statsByUser.get(record.userId);
       if (!target) continue;
 
@@ -143,17 +145,10 @@ export async function GET(req: NextRequest) {
       markedDatesByUser.set(record.userId, dateSet);
 
       if (record.status === "present") target.present += 1;
+      if (record.status === "absent") target.absent += 1;
       if (record.status === "absent-approved") target.approved += 1;
       if (record.status === "absent-requested") target.pending += 1;
       if (record.status === "rejected") target.rejected += 1;
-
-      if (
-        record.status !== "present" &&
-        record.status !== "absent-requested" &&
-        record.status !== "rejected"
-      ) {
-        target.absent += 1;
-      }
 
       if (record.leaveType && record.status === "absent-approved") {
         target.byLeaveType[record.leaveType] =

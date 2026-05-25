@@ -24,7 +24,7 @@ type AttendanceRecord = {
     | "rejected"
     | "absent-requested"
     | "absent-approved"
-    | "absent-unrequested";
+    | "absent";
   leaveType?: string;
   reason?: string;
 };
@@ -87,11 +87,7 @@ type LeaveLogFilter =
   | "absent-requested"
   | "absent-approved"
   | "rejected";
-type AttendanceLogFilter =
-  | "all"
-  | "present"
-  | "absent-unrequested"
-  | "absent-approved";
+type AttendanceLogFilter = "all" | "present" | "absent" | "absent-approved";
 
 type RejectResolution = "present" | "rejected";
 
@@ -99,7 +95,7 @@ const STATUS_STYLES: Record<string, string> = {
   "absent-requested": "text-yellow-300",
   "absent-approved": "text-green-400",
   rejected: "text-red-400",
-  "absent-unrequested": "text-red-400",
+  absent: "text-red-400",
   present: "text-blue-300",
 };
 
@@ -108,7 +104,7 @@ const STATUS_LABELS: Record<string, string> = {
   "absent-approved": "Approved Leave",
   "absent-requested": "Pending Leave Request",
   rejected: "Rejected Leave",
-  "absent-unrequested": "Absent",
+  absent: "Absent",
 };
 
 const STATUS_SHORT_LABELS: Record<string, string> = {
@@ -116,14 +112,14 @@ const STATUS_SHORT_LABELS: Record<string, string> = {
   "absent-approved": "AL",
   "absent-requested": "ABS",
   rejected: "RJ",
-  "absent-unrequested": "ABS",
+  absent: "ABS",
 };
 
 const STATUS_BADGE_STYLES: Record<string, string> = {
   "absent-requested": "bg-red-500/15 text-red-300 border-red-500/30",
   "absent-approved": "bg-green-500/15 text-green-300 border-green-500/30",
   rejected: "bg-red-500/15 text-red-300 border-red-500/30",
-  "absent-unrequested": "bg-red-500/15 text-red-300 border-red-500/30",
+  absent: "bg-red-500/15 text-red-300 border-red-500/30",
   present: "bg-blue-500/15 text-blue-300 border-blue-500/30",
 };
 
@@ -224,7 +220,7 @@ export default function AttendancePage() {
   const [attendanceEditRecord, setAttendanceEditRecord] =
     useState<AttendanceRecord | null>(null);
   const [attendanceEditStatus, setAttendanceEditStatus] = useState<
-    "present" | "absent-unrequested" | "absent-approved"
+    "present" | "absent" | "absent-approved"
   >("present");
   const [attendanceEditLeaveType, setAttendanceEditLeaveType] =
     useState<keyof typeof LEAVE_TYPES>("exam");
@@ -725,7 +721,7 @@ export default function AttendancePage() {
 
       if (record.status === "present") existing.present += 1;
       if (record.status === "absent-approved") existing.approved += 1;
-      if (record.status === "absent-unrequested") existing.absent += 1;
+      if (record.status === "absent") existing.absent += 1;
 
       summary.set(dayKey, existing);
     }
@@ -778,9 +774,7 @@ export default function AttendancePage() {
 
   const managerAttendanceLogRecords = useMemo(() => {
     const attendanceRecords = records.filter((record) =>
-      ["present", "absent-approved", "absent-unrequested"].includes(
-        record.status,
-      ),
+      ["present", "absent-approved", "absent"].includes(record.status),
     );
 
     const filtered =
@@ -860,7 +854,7 @@ export default function AttendancePage() {
 
   const markAttendance = async (
     swimmerId: string,
-    status: "present" | "absent-unrequested" | "absent-approved",
+    status: "present" | "absent" | "absent-approved",
     details?: { leaveType?: keyof typeof LEAVE_TYPES; reason?: string },
   ) => {
     if (selectedPracticeMeta.blocked && !overrideNoPractice) {
@@ -896,7 +890,7 @@ export default function AttendancePage() {
           ? "Marked present"
           : status === "absent-approved"
             ? "Marked approved absence"
-            : "Marked absent (unrequested)",
+            : "Marked absent",
       );
       await Promise.all([loadManagerRecords(), loadCalendarRecords()]);
     } catch {
@@ -1095,7 +1089,7 @@ export default function AttendancePage() {
 
     const nextStatus =
       record.status === "present" ||
-      record.status === "absent-unrequested" ||
+      record.status === "absent" ||
       record.status === "absent-approved"
         ? record.status
         : "present";
@@ -1461,7 +1455,7 @@ export default function AttendancePage() {
                 <span className="inline-block rounded border border-red-500/30 bg-red-500/15 px-1 mr-1 text-red-300">
                   ABS
                 </span>
-                Absent (includes pending/rejected leave)
+                Absent
               </p>
             </div>
             <p className="text-xs text-slate-600 dark:text-gray-400 mt-2">
@@ -1834,10 +1828,7 @@ export default function AttendancePage() {
                                 variant="danger"
                                 isLoading={isMarking}
                                 onClick={() =>
-                                  void markAttendance(
-                                    swimmer._id,
-                                    "absent-unrequested",
-                                  )
+                                  void markAttendance(swimmer._id, "absent")
                                 }
                               >
                                 Absent
@@ -2045,7 +2036,7 @@ export default function AttendancePage() {
             options={[
               { value: "all", label: "All" },
               { value: "present", label: "Present" },
-              { value: "absent-unrequested", label: "Absent" },
+              { value: "absent", label: "Absent" },
               { value: "absent-approved", label: "Approved Leave" },
             ]}
           />
@@ -2492,15 +2483,12 @@ export default function AttendancePage() {
                 value={attendanceEditStatus}
                 onChange={(e) =>
                   setAttendanceEditStatus(
-                    e.target.value as
-                      | "present"
-                      | "absent-unrequested"
-                      | "absent-approved",
+                    e.target.value as "present" | "absent" | "absent-approved",
                   )
                 }
                 options={[
                   { value: "present", label: "Present" },
-                  { value: "absent-unrequested", label: "Absent" },
+                  { value: "absent", label: "Absent" },
                   { value: "absent-approved", label: "Approved Leave" },
                 ]}
               />
