@@ -200,6 +200,7 @@ export default function AttendancePage() {
   );
   const [swimmers, setSwimmers] = useState<SwimmerOption[]>([]);
   const [isMarking, setIsMarking] = useState(false);
+  const [markingButtonKey, setMarkingButtonKey] = useState<string | null>(null);
   const [overrideNoPractice, setOverrideNoPractice] = useState(false);
   const [leaveApprovalTarget, setLeaveApprovalTarget] =
     useState<SwimmerOption | null>(null);
@@ -856,12 +857,14 @@ export default function AttendancePage() {
     swimmerId: string,
     status: "present" | "absent" | "absent-approved",
     details?: { leaveType?: keyof typeof LEAVE_TYPES; reason?: string },
+    actionKey?: string,
   ) => {
     if (selectedPracticeMeta.blocked && !overrideNoPractice) {
       toast.error("Selected date is marked as no-practice. Enable override.");
       return;
     }
 
+    setMarkingButtonKey(actionKey || null);
     setIsMarking(true);
     try {
       const response = await fetch("/api/attendance", {
@@ -897,6 +900,7 @@ export default function AttendancePage() {
       toast.error("Network error while marking attendance");
     } finally {
       setIsMarking(false);
+      setMarkingButtonKey(null);
     }
   };
 
@@ -1781,6 +1785,10 @@ export default function AttendancePage() {
                       const selectedStatus = selectedStatusByUser.get(
                         swimmer._id,
                       );
+                      const presentButtonKey = `${swimmer._id}-present`;
+                      const approvedButtonKey = `${swimmer._id}-approved`;
+                      const absentButtonKey = `${swimmer._id}-absent`;
+
                       return (
                         <tr key={swimmer._id}>
                           <td>{swimmer.name}</td>
@@ -1799,36 +1807,73 @@ export default function AttendancePage() {
                             <div className="flex flex-wrap gap-2">
                               <Button
                                 size="sm"
-                                variant={
+                                variant="secondary"
+                                className={
                                   selectedStatus === "present"
-                                    ? "primary"
-                                    : "secondary"
+                                    ? "border-emerald-500/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
+                                    : ""
                                 }
-                                isLoading={isMarking}
+                                isLoading={
+                                  markingButtonKey === presentButtonKey
+                                }
+                                disabled={
+                                  markingButtonKey !== null &&
+                                  markingButtonKey !== presentButtonKey
+                                }
                                 onClick={() =>
-                                  void markAttendance(swimmer._id, "present")
+                                  void markAttendance(
+                                    swimmer._id,
+                                    "present",
+                                    undefined,
+                                    presentButtonKey,
+                                  )
                                 }
                               >
                                 Present
                               </Button>
                               <Button
                                 size="sm"
-                                variant={
+                                variant="secondary"
+                                className={
                                   selectedStatus === "absent-approved"
-                                    ? "primary"
-                                    : "secondary"
+                                    ? "border-sky-500/60 bg-sky-500/20 text-sky-200 hover:bg-sky-500/30"
+                                    : ""
                                 }
-                                isLoading={isMarking}
+                                isLoading={
+                                  markingButtonKey === approvedButtonKey
+                                }
+                                disabled={
+                                  markingButtonKey !== null &&
+                                  markingButtonKey !== approvedButtonKey
+                                }
                                 onClick={() => openApprovedLeavePanel(swimmer)}
                               >
                                 Approved Leave
                               </Button>
                               <Button
                                 size="sm"
-                                variant="danger"
-                                isLoading={isMarking}
+                                variant={
+                                  selectedStatus === "absent"
+                                    ? "danger"
+                                    : "secondary"
+                                }
+                                className={
+                                  selectedStatus === "absent"
+                                    ? "border-red-500/60"
+                                    : ""
+                                }
+                                isLoading={markingButtonKey === absentButtonKey}
+                                disabled={
+                                  markingButtonKey !== null &&
+                                  markingButtonKey !== absentButtonKey
+                                }
                                 onClick={() =>
-                                  void markAttendance(swimmer._id, "absent")
+                                  void markAttendance(
+                                    swimmer._id,
+                                    "absent",
+                                    undefined,
+                                    absentButtonKey,
+                                  )
                                 }
                               >
                                 Absent
