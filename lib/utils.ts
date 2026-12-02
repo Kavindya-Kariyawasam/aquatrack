@@ -69,6 +69,19 @@ export function calculateImprovement(oldTime: string, newTime: string): number {
   return ((newSeconds - oldSeconds) / oldSeconds) * 100;
 }
 
+// Today's date (YYYY-MM-DD) in the user's own timezone. toISOString() is UTC,
+// which is still "yesterday" in Sri Lanka until 5:30 AM.
+export function todayIsoDate(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+export function currentIsoMonth(): string {
+  return todayIsoDate().slice(0, 7);
+}
+
 // Format date for display
 export function formatDate(date: Date | string): string {
   const d = new Date(date);
@@ -97,8 +110,25 @@ export function isValidEmail(email: string): boolean {
 
 // Validate time format (MM:SS.MS or SS.MS)
 export function isValidTimeFormat(time: string): boolean {
-  const timeRegex = /^(\d{1,2}:)?\d{1,2}\.\d{2}$/;
-  return timeRegex.test(time);
+  const timeRegex = /^(\d{1,2}:[0-5]\d|\d{1,2})\.\d{2}$/;
+  return timeRegex.test(time) && timeToSeconds(time) > 0;
+}
+
+// Nobody swims faster than this, so a quicker "time" is a typing mistake.
+const MAX_SPEED_METRES_PER_SECOND = 2.6;
+
+// Returns a message explaining what is wrong, or null when the time is fine.
+export function getTimeError(event: string, time: string): string | null {
+  if (!isValidTimeFormat(time)) {
+    return "Enter the time as m:ss.hh (1:05.32) or ss.hh (26.45)";
+  }
+
+  const minimumSeconds = getEventDistance(event) / MAX_SPEED_METRES_PER_SECOND;
+  if (timeToSeconds(time) < minimumSeconds) {
+    return `${time} is too fast for ${event}. For 1 minute 5 seconds, type 1:05.00, not 1.05`;
+  }
+
+  return null;
 }
 
 // Validate NIC number (exactly 12 digits)
@@ -117,6 +147,22 @@ export function isValidUniversityId(id: string): boolean {
 export function isValidBatch(batch: string | number): boolean {
   const num = typeof batch === "string" ? parseInt(batch, 10) : batch;
   return !isNaN(num) && num >= 10 && num <= 99;
+}
+
+// "50 freestyle" -> "50 free", matching the event names in the team's sheets
+export function toShortEventName(event: string): string {
+  return event
+    .replace("individual medley", "IM")
+    .replace("freestyle", "free")
+    .replace("backstroke", "back")
+    .replace("breaststroke", "breast")
+    .replace("butterfly", "fly");
+}
+
+// Quotes a CSV value. A leading = + - @ would run as a formula in a spreadsheet.
+export function toCsvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
 // Get event category

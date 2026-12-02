@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: true,
-          message: "If that email exists, reset instructions were generated.",
+          message: "If that email exists, reset instructions were sent.",
         },
         { headers: { "Cache-Control": "no-store" } },
       );
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: true,
-          message: "If that email exists, reset instructions were generated.",
+          message: "If that email exists, reset instructions were sent.",
         },
         { headers: { "Cache-Control": "no-store" } },
       );
@@ -70,10 +70,13 @@ export async function POST(req: NextRequest) {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
     const resetUrl = `${appUrl}/reset-password?token=${rawToken}`;
 
-    await sendPasswordResetEmail({
-      to: normalizedEmail,
-      resetUrl,
-    });
+    // A mail failure must look the same as an unknown email, otherwise the
+    // response reveals which addresses have accounts.
+    try {
+      await sendPasswordResetEmail({ to: normalizedEmail, resetUrl });
+    } catch (mailError) {
+      console.error("Password reset email failed:", mailError);
+    }
 
     return NextResponse.json(
       {

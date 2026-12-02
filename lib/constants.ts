@@ -37,9 +37,16 @@ export const USER_ROLES = {
   admin: "Admin",
 } as const;
 
-export const TRAINING_DAYS = {
-  swimming: ["Monday", "Tuesday", "Thursday"],
-  land: ["Saturday"],
+// Used when no schedule has been saved yet. Land training is built into the
+// Monday/Tuesday/Thursday sessions, so there is no separate land day.
+export const DEFAULT_WEEKLY_SCHEDULE = {
+  monday: "swimming",
+  tuesday: "swimming",
+  wednesday: "none",
+  thursday: "swimming",
+  friday: "none",
+  saturday: "none",
+  sunday: "none",
 } as const;
 
 export type SwimmingEvent = (typeof SWIMMING_EVENTS)[number];

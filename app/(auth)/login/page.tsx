@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
+import { clearAuthMeCache } from "@/lib/authMeClient";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,6 +35,8 @@ export default function LoginPage() {
         return;
       }
 
+      // Drop details left over from whoever used this browser before.
+      clearAuthMeCache();
       toast.success("Login successful");
       router.push("/dashboard");
       router.refresh();
@@ -83,6 +86,8 @@ export default function LoginPage() {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              aria-label="Password"
+              autoComplete="current-password"
               placeholder="••••••••"
               required
             />

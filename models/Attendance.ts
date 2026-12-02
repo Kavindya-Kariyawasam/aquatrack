@@ -16,6 +16,8 @@ export interface IAttendance {
   requestedAt?: Date;
   approvedBy?: string;
   approvedAt?: Date;
+  rejectedAt?: Date;
+  previousStatus?: "absent" | "";
   createdAt: Date;
   updatedAt: Date;
 }
@@ -65,6 +67,16 @@ const attendanceSchema = new Schema<IAttendance>(
     },
     approvedAt: {
       type: Date,
+    },
+    rejectedAt: {
+      type: Date,
+    },
+    // Set when leave is requested for a session already marked absent, so that
+    // withdrawing the request restores the mark.
+    previousStatus: {
+      type: String,
+      enum: ["absent", ""],
+      default: "",
     },
   },
   {

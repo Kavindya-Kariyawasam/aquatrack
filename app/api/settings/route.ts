@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { DEFAULT_WEEKLY_SCHEDULE } from "@/lib/constants";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
 import Settings from "@/models/Settings";
@@ -47,15 +48,7 @@ export async function GET(req: NextRequest) {
         statsPageVisible: true,
         overallStatsVisible: false,
         aiGenerationEnabled: true,
-        weeklySchedule: {
-          monday: "swimming",
-          tuesday: "swimming",
-          wednesday: "none",
-          thursday: "none",
-          friday: "swimming",
-          saturday: "land",
-          sunday: "none",
-        },
+        weeklySchedule: DEFAULT_WEEKLY_SCHEDULE,
         holidays: [],
         specialDates: [],
         updatedBy: authUser.userId,
@@ -231,15 +224,7 @@ export async function PUT(req: NextRequest) {
           statsPageVisible: true,
           overallStatsVisible: false,
           aiGenerationEnabled: true,
-          weeklySchedule: {
-            monday: "swimming",
-            tuesday: "swimming",
-            wednesday: "none",
-            thursday: "none",
-            friday: "swimming",
-            saturday: "land",
-            sunday: "none",
-          },
+          weeklySchedule: DEFAULT_WEEKLY_SCHEDULE,
           holidays: [],
           specialDates: [],
           ...updates,

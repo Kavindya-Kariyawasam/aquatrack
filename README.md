@@ -21,6 +21,8 @@ AquaTrack is a role-based swimming team management system built for the Universi
 - Announcement publishing, status updates, and editing
 - Training set posting, generation, and private set requests
 - Past meet results viewer from static CSV data
+- Timing export (CSV) for coaches and admins, matching the columns of the
+  team's "Time Trials" sheet
 
 ## Project Setup
 
@@ -85,6 +87,7 @@ npm run admin:bootstrap -- --email captain@uom.lk --password StrongPass123 --nam
 
 - Coach:
   - Manage attendance and training sets
+  - Record timings for any swimmer and export all timings
   - Post and edit announcements
   - View team and stats pages
   - Manage swimmer set requests
@@ -93,6 +96,27 @@ npm run admin:bootstrap -- --email captain@uom.lk --password StrongPass123 --nam
   - All coach permissions
   - User approval and role assignment
   - System settings management
+
+## Entering Times
+
+- Type times as `m:ss.hh` (`1:05.32`) or `ss.hh` (`26.45`).
+- `1.05` means 1.05 seconds, not 1 minute 5 seconds. The app rejects times that
+  are faster than humanly possible for the event.
+
+### Copying timings into the Time Trials sheet
+
+1. Open Progress as a coach or admin and choose **Export timings (CSV)**.
+2. Copy Date, Trial / meet and Swimmer into columns A to C.
+3. Copy Event and Time into columns F and G, and Notes into column J.
+4. Leave Gender, Faculty, Seconds and PB? alone. They are formulas in the sheet.
+
+The export contains every timing, so copy only the new rows.
+
+## Practice Schedule
+
+A new installation starts with swimming on Monday, Tuesday and Thursday. An
+existing installation keeps the schedule saved in its database; an admin can
+change it under Attendance > Weekly Practice Schedule.
 
 ## Main App Routes
 

@@ -32,7 +32,10 @@ export async function sendPasswordResetEmail(payload: ResetEmailPayload) {
 
   if (!transport || !from) {
     console.warn("SMTP is not configured; password reset email was not sent.");
-    console.info(`Password reset URL for ${payload.to}: ${payload.resetUrl}`);
+    // The link grants account access, so it must never reach production logs.
+    if (process.env.NODE_ENV !== "production") {
+      console.info(`Password reset URL for ${payload.to}: ${payload.resetUrl}`);
+    }
     return false;
   }
 

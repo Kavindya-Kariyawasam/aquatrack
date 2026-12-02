@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { parseLimit } from "@/lib/security";
 import TrainingSet from "@/models/TrainingSet";
 import User from "@/models/User";
 
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
     const type = searchParams.get("type");
     const date = String(searchParams.get("date") || "").trim();
     const month = String(searchParams.get("month") || "").trim();
-    const limit = Number(searchParams.get("limit") || 30);
+    const limit = parseLimit(searchParams.get("limit"), 30, 200);
 
     await dbConnect();
 
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
 
     const sets = await TrainingSet.find(query)
       .sort({ date: -1, createdAt: -1 })
-      .limit(Math.min(limit, 100))
+      .limit(limit)
       .lean();
 
     let privateSet = null;
@@ -106,6 +107,10 @@ export async function POST(req: NextRequest) {
         { error: "Invalid training type" },
         { status: 400 },
       );
+    }
+
+    if (Number.isNaN(date.getTime())) {
+      return NextResponse.json({ error: "Invalid date" }, { status: 400 });
     }
 
     if (!content) {

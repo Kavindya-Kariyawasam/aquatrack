@@ -3,6 +3,15 @@
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import toast from "react-hot-toast";
+
+type EditedUser = {
+  _id: string;
+  email: string;
+  role: "swimmer" | "coach" | "admin";
+  isApproved?: boolean;
+  profile?: { fullName?: string; gender?: "male" | "female" | "" };
+};
 
 type Props = {
   open: boolean;
@@ -10,9 +19,9 @@ type Props = {
   user: {
     _id: string;
     email: string;
-    profile?: Record<string, any> | null;
+    profile?: { fullName?: string; gender?: string } | null;
   } | null;
-  onSaved?: (updatedUser: any) => void;
+  onSaved?: (updatedUser: EditedUser) => void;
 };
 
 export default function EditUserModal({ open, onClose, user, onSaved }: Props) {
@@ -35,9 +44,10 @@ export default function EditUserModal({ open, onClose, user, onSaved }: Props) {
   const onSave = async () => {
     setIsSaving(true);
     try {
-      const payload: any = { userId: user._id, profile: {} };
-      if (gender) payload.profile.gender = gender;
-      if (fullName) payload.profile.fullName = fullName;
+      const payload = {
+        userId: user._id,
+        profile: { gender, fullName: fullName.trim() },
+      };
 
       const response = await fetch("/api/users", {
         method: "PATCH",
@@ -52,22 +62,18 @@ export default function EditUserModal({ open, onClose, user, onSaved }: Props) {
 
       onSaved?.(data.user);
       onClose();
-    } catch (err: any) {
-      // best-effort toast if available, otherwise console
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const toast = require("react-hot-toast").default;
-        toast.error(err?.message || "Failed to save user");
-      } catch {
-        // ignore
-      }
+      toast.success("Swimmer details saved");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to save user",
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
         className="absolute inset-0 bg-black/40"
         onClick={() => {
@@ -75,8 +81,13 @@ export default function EditUserModal({ open, onClose, user, onSaved }: Props) {
         }}
       />
 
-      <Card>
-        <div className="w-[520px] p-4">
+      <Card
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit user details"
+        className="relative w-full max-w-lg"
+      >
+        <div>
           <h3 className="text-lg font-semibold mb-3">Edit user details</h3>
           <p className="text-sm text-gray-400 mb-3">
             Editing user: <strong>{user.email}</strong>

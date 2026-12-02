@@ -1,4 +1,5 @@
 import mongoose, { Schema, models } from "mongoose";
+import { DEFAULT_WEEKLY_SCHEDULE } from "@/lib/constants";
 
 export interface ISettings {
   _id: string;
@@ -63,37 +64,37 @@ const settingsSchema = new Schema<ISettings>(
       monday: {
         type: String,
         enum: ["swimming", "land", "none"],
-        default: "swimming",
+        default: DEFAULT_WEEKLY_SCHEDULE.monday,
       },
       tuesday: {
         type: String,
         enum: ["swimming", "land", "none"],
-        default: "swimming",
+        default: DEFAULT_WEEKLY_SCHEDULE.tuesday,
       },
       wednesday: {
         type: String,
         enum: ["swimming", "land", "none"],
-        default: "none",
+        default: DEFAULT_WEEKLY_SCHEDULE.wednesday,
       },
       thursday: {
         type: String,
         enum: ["swimming", "land", "none"],
-        default: "none",
+        default: DEFAULT_WEEKLY_SCHEDULE.thursday,
       },
       friday: {
         type: String,
         enum: ["swimming", "land", "none"],
-        default: "swimming",
+        default: DEFAULT_WEEKLY_SCHEDULE.friday,
       },
       saturday: {
         type: String,
         enum: ["swimming", "land", "none"],
-        default: "land",
+        default: DEFAULT_WEEKLY_SCHEDULE.saturday,
       },
       sunday: {
         type: String,
         enum: ["swimming", "land", "none"],
-        default: "none",
+        default: DEFAULT_WEEKLY_SCHEDULE.sunday,
       },
     },
     holidays: {

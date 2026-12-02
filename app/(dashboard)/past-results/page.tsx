@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import Card from "@/components/ui/Card";
 import { getAuthMeUser } from "@/lib/authMeClient";
 
@@ -61,6 +62,9 @@ export default function PastResultsPage() {
           getAuthMeUser(),
           fetch("/data/SLUG2025.csv"),
         ]);
+        if (!csvRes.ok) {
+          throw new Error("Results file unavailable");
+        }
         const csvText = await csvRes.text();
 
         if (user?.role) {
@@ -100,6 +104,8 @@ export default function PastResultsPage() {
           .filter((row) => row.event_name && row.rank >= 1 && row.rank <= 5);
 
         setRows(parsedRows);
+      } catch {
+        toast.error("Failed to load past results. Please refresh the page.");
       } finally {
         setIsLoading(false);
       }
@@ -212,6 +218,7 @@ export default function PastResultsPage() {
               results by profile; coaches/admin see both.
             </p>
             <select
+              aria-label="Meet"
               value={selectedMeetKey}
               onChange={(event) => setSelectedMeetKey(event.target.value)}
               className="input-field w-full md:w-auto min-w-[280px]"

@@ -1,4 +1,4 @@
-import { InputHTMLAttributes, forwardRef } from "react";
+import { InputHTMLAttributes, forwardRef, useId } from "react";
 import { cn } from "@/lib/utils";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -7,15 +7,23 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ className, label, error, type = "text", ...props }, ref) => {
+  ({ className, label, error, type = "text", id, ...props }, ref) => {
+    const generatedId = useId();
+    const fieldId = id ?? generatedId;
+
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-2">
+          <label
+            htmlFor={fieldId}
+            className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-2"
+          >
             {label}
           </label>
         )}
         <input
+          id={fieldId}
+          aria-invalid={error ? true : undefined}
           type={type}
           className={cn(
             "input-field w-full",

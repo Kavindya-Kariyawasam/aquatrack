@@ -44,7 +44,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const updateDoc: any = {
+    const updateDoc: {
+      $set: Record<string, unknown>;
+      $unset?: Record<string, "">;
+    } = {
       $set: {
         status: nextStatus,
       },

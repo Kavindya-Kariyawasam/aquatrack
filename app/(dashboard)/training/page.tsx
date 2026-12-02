@@ -7,7 +7,7 @@ import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import { getAuthMeUser } from "@/lib/authMeClient";
-import { formatDate } from "@/lib/utils";
+import { currentIsoMonth, formatDate, todayIsoDate } from "@/lib/utils";
 
 type Role = "swimmer" | "coach" | "admin";
 
@@ -121,13 +121,13 @@ export default function TrainingPage() {
   const [role, setRole] = useState<Role>("swimmer");
   const [isRoleLoaded, setIsRoleLoaded] = useState(false);
   const [monthFilter, setMonthFilter] = useState(
-    new Date().toISOString().slice(0, 7),
+    currentIsoMonth(),
   );
   const [selectedDate, setSelectedDate] = useState(
-    new Date().toISOString().slice(0, 10),
+    todayIsoDate(),
   );
   const [postDate, setPostDate] = useState(
-    new Date().toISOString().slice(0, 10),
+    todayIsoDate(),
   );
   const [isPosting, setIsPosting] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -834,6 +834,14 @@ export default function TrainingPage() {
                   <p className="text-sm text-gray-400">
                     {formatDate(set.date)} · by {set.postedByName}
                   </p>
+                  {set.isPrivate && (
+                    <span className="text-xs text-amber-600 dark:text-yellow-300">
+                      Private
+                      {set.assignedToUserName
+                        ? ` · ${set.assignedToUserName}`
+                        : ""}
+                    </span>
+                  )}
                   {set.isAIGenerated && (
                     <span className="text-xs text-primary-300">
                       AI-assisted

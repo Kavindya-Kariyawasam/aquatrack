@@ -179,8 +179,9 @@ export async function PATCH(req: NextRequest) {
       {
         $set: {
           status,
-          response,
-          fulfilledBy: authUser.userId,
+          // Changing only the status keeps the response already written.
+          ...("response" in body ? { response } : {}),
+          fulfilledBy: status === "fulfilled" ? authUser.userId : "",
         },
       },
       { new: true },

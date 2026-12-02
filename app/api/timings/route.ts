@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SWIMMING_EVENTS } from "@/lib/constants";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
-import { isValidTimeFormat } from "@/lib/utils";
+import { getTimeError } from "@/lib/utils";
 import Timing from "@/models/Timing";
 
 export async function GET(req: NextRequest) {
@@ -61,11 +61,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid event" }, { status: 400 });
     }
 
-    if (!isValidTimeFormat(time)) {
-      return NextResponse.json(
-        { error: "Invalid time format. Use MM:SS.MS or SS.MS" },
-        { status: 400 },
-      );
+    const timeError = getTimeError(event, time);
+    if (timeError) {
+      return NextResponse.json({ error: timeError }, { status: 400 });
     }
 
     if (type !== "trial" && type !== "meet") {
@@ -73,6 +71,10 @@ export async function POST(req: NextRequest) {
         { error: "Invalid timing type" },
         { status: 400 },
       );
+    }
+
+    if (Number.isNaN(date.getTime())) {
+      return NextResponse.json({ error: "Invalid date" }, { status: 400 });
     }
 
     const requestedUserId = String(body.userId || "").trim();
@@ -136,11 +138,9 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Invalid event" }, { status: 400 });
     }
 
-    if (!isValidTimeFormat(time)) {
-      return NextResponse.json(
-        { error: "Invalid time format. Use MM:SS.MS or SS.MS" },
-        { status: 400 },
-      );
+    const timeError = getTimeError(event, time);
+    if (timeError) {
+      return NextResponse.json({ error: timeError }, { status: 400 });
     }
 
     if (type !== "trial" && type !== "meet") {

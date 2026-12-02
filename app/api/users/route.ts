@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/mongodb";
+import { invalidateAuthMe } from "@/lib/authMeCache";
 import { getUserFromRequest } from "@/lib/jwt";
 import User from "@/models/User";
 
@@ -49,6 +50,17 @@ export async function PATCH(req: NextRequest) {
     if (!normalizedUserId) {
       return NextResponse.json(
         { error: "userId is required" },
+        { status: 400 },
+      );
+    }
+
+    // Otherwise the last admin could lock everyone out of the admin area.
+    if (
+      normalizedUserId === authUser.userId &&
+      (isApproved === false || (normalizedRole && normalizedRole !== "admin"))
+    ) {
+      return NextResponse.json(
+        { error: "You cannot change your own role or approval" },
         { status: 400 },
       );
     }
@@ -143,6 +155,8 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
+    invalidateAuthMe(normalizedUserId);
+
     return NextResponse.json({ success: true, user: updatedUser });
   } catch (error) {
     console.error("Users update error:", error);
@@ -206,6 +220,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     await User.findByIdAndDelete(normalizedUserId);
+    invalidateAuthMe(normalizedUserId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

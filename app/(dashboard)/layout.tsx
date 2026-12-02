@@ -50,6 +50,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const darkEnabled = document.documentElement.classList.contains("dark");
     setIsDarkMode(darkEnabled);
+
+    // On phones the menu covers the page, so start with it closed.
+    if (window.innerWidth < 1024) {
+      setIsSidebarOpen(false);
+    }
   }, []);
 
   const visibleNavItems = useMemo(() => {
@@ -127,6 +132,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={pathname === item.href ? "page" : undefined}
+                onClick={() => {
+                  if (window.innerWidth < 1024) setIsSidebarOpen(false);
+                }}
                 className={cn(
                   "block px-3 py-2 rounded-lg border transition-all text-sm md:text-base",
                   pathname === item.href
@@ -146,7 +155,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               className="w-full text-sm md:text-base"
               onClick={toggleTheme}
             >
-              {isDarkMode ? "Switch To Light" : "Switch To Dark"}
+              {isDarkMode ? "Switch to Light" : "Switch to Dark"}
             </Button>
 
             <Button

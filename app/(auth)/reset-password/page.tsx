@@ -86,10 +86,17 @@ export default function ResetPasswordPage() {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Use a strong password"
+              aria-label="New password"
+              autoComplete="new-password"
+              placeholder="Choose a new password"
               required
             />
+            <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">
+              Use 8 or more characters with an uppercase letter, a lowercase
+              letter, a number and a symbol.
+            </p>
           </div>
+
           <Button type="submit" className="w-full" isLoading={isLoading}>
             Update Password
           </Button>

@@ -1,17 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { timeToSeconds } from "@/lib/utils";
 import Settings from "@/models/Settings";
 import Timing from "@/models/Timing";
 import User from "@/models/User";
-
-function toSeconds(time: string): number {
-  const parts = time.split(":");
-  if (parts.length === 2) {
-    return Number(parts[0]) * 60 + Number(parts[1]);
-  }
-  return Number(time);
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -44,10 +37,7 @@ export async function GET(req: NextRequest) {
     const swimmerIds = swimmers.map((swimmer) => String(swimmer._id));
     const timings = await Timing.find({ userId: { $in: swimmerIds } }).lean();
 
-    const swimmerMeta = new Map<
-      string,
-      { name: string; email: string; gender: string }
-    >();
+    const swimmerMeta = new Map<string, { name: string; gender: string }>();
 
     const bySwimmer = swimmers.map((swimmer) => {
       const swimmerId = String(swimmer._id);
@@ -58,7 +48,7 @@ export async function GET(req: NextRequest) {
 
       for (const timing of swimmerTimings) {
         const currentBest = bestByEvent[timing.event];
-        if (!currentBest || toSeconds(timing.time) < toSeconds(currentBest)) {
+        if (!currentBest || timeToSeconds(timing.time) < timeToSeconds(currentBest)) {
           bestByEvent[timing.event] = timing.time;
         }
       }
@@ -69,15 +59,19 @@ export async function GET(req: NextRequest) {
         gender?: string;
       };
 
-      const name = profile?.callingName || profile?.fullName || swimmer.email;
+      const name =
+        profile?.callingName ||
+        profile?.fullName ||
+        (isManager ? swimmer.email : "Unnamed swimmer");
       const gender = profile?.gender || "";
 
-      swimmerMeta.set(swimmerId, { name, email: swimmer.email, gender });
+      swimmerMeta.set(swimmerId, { name, gender });
 
       return {
         userId: swimmerId,
         name,
-        email: swimmer.email,
+        // Teammates can see results, not each other's email addresses.
+        email: isManager ? swimmer.email : "",
         gender,
         totalTimings: swimmerTimings.length,
         eventsTracked: Object.keys(bestByEvent).length,
@@ -125,9 +119,16 @@ export async function GET(req: NextRequest) {
     }
 
     for (const eventName of Object.keys(leaderboardByEvent)) {
-      const sorted = leaderboardByEvent[eventName].sort(
-        (a, b) => toSeconds(a.time) - toSeconds(b.time),
-      );
+      // Fastest first, then keep one entry per swimmer so a single person
+      // cannot fill all three places.
+      const ranked = new Set<string>();
+      const sorted = leaderboardByEvent[eventName]
+        .sort((a, b) => timeToSeconds(a.time) - timeToSeconds(b.time))
+        .filter((row) => {
+          if (ranked.has(row.userId)) return false;
+          ranked.add(row.userId);
+          return true;
+        });
 
       leaderboardByEvent[eventName] = sorted.slice(0, 3);
 

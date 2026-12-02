@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
+import Select from "@/components/ui/Select";
 import { getAuthMeUser } from "@/lib/authMeClient";
 import { formatDate } from "@/lib/utils";
 
@@ -31,6 +32,10 @@ export default function AnnouncementsPage() {
     "medium",
   );
   const [isUpdatingAnnouncement, setIsUpdatingAnnouncement] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newContent, setNewContent] = useState("");
+  const [newPriority, setNewPriority] = useState("medium");
+  const [isPublishing, setIsPublishing] = useState(false);
 
   const loadData = async () => {
     try {
@@ -61,6 +66,42 @@ export default function AnnouncementsPage() {
   }, []);
 
   const canManage = role === "admin" || role === "coach";
+
+  const onPublish = async () => {
+    if (!newTitle.trim() || !newContent.trim()) {
+      toast.error("Title and content are required");
+      return;
+    }
+
+    setIsPublishing(true);
+    try {
+      const response = await fetch("/api/announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newTitle,
+          content: newContent,
+          priority: newPriority,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error || "Failed to publish announcement");
+        return;
+      }
+
+      toast.success("Announcement published");
+      setNewTitle("");
+      setNewContent("");
+      setNewPriority("medium");
+      await loadData();
+    } catch {
+      toast.error("Network error while publishing");
+    } finally {
+      setIsPublishing(false);
+    }
+  };
 
   const onSetStatus = async (
     announcementId: string,
@@ -148,6 +189,42 @@ export default function AnnouncementsPage() {
   return (
     <div className="space-y-6">
       <h1 className="section-heading">Announcements</h1>
+
+      {canManage && (
+        <Card>
+          <h2 className="text-xl font-semibold text-primary-300 mb-3">
+            Post Announcement
+          </h2>
+          <div className="space-y-3">
+            <Input
+              label="Title"
+              value={newTitle}
+              onChange={(event) => setNewTitle(event.target.value)}
+            />
+            <textarea
+              className="input-field w-full min-h-28"
+              aria-label="Announcement content"
+              placeholder="What does the team need to know?"
+              value={newContent}
+              onChange={(event) => setNewContent(event.target.value)}
+            />
+            <Select
+              label="Priority"
+              value={newPriority}
+              onChange={(event) => setNewPriority(event.target.value)}
+              options={[
+                { value: "low", label: "Low" },
+                { value: "medium", label: "Medium" },
+                { value: "high", label: "High" },
+              ]}
+            />
+            <Button onClick={onPublish} isLoading={isPublishing}>
+              Publish
+            </Button>
+          </div>
+        </Card>
+      )}
+
       {announcements.length === 0 ? (
         <Card>
           <p className="text-gray-400">No announcements yet.</p>

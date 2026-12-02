@@ -140,9 +140,13 @@ export async function GET(req: NextRequest) {
       const target = statsByUser.get(record.userId);
       if (!target) continue;
 
-      const dateSet = markedDatesByUser.get(record.userId) || new Set<string>();
-      dateSet.add(toIsoDate(record.date));
-      markedDatesByUser.set(record.userId, dateSet);
+      // Rejected leave is not an attendance mark (same rule as the swimmer view).
+      if (record.status !== "rejected") {
+        const dateSet =
+          markedDatesByUser.get(record.userId) || new Set<string>();
+        dateSet.add(toIsoDate(record.date));
+        markedDatesByUser.set(record.userId, dateSet);
+      }
 
       if (record.status === "present") target.present += 1;
       if (record.status === "absent") target.absent += 1;

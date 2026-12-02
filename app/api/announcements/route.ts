@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { parseLimit } from "@/lib/security";
 import Announcement from "@/models/Announcement";
 import User from "@/models/User";
 
@@ -17,7 +18,7 @@ export async function GET(req: NextRequest) {
     const status = String(searchParams.get("status") || "all")
       .trim()
       .toLowerCase();
-    const limit = Math.min(Number(searchParams.get("limit") || 30), 100);
+    const limit = parseLimit(searchParams.get("limit"), 30, 100);
 
     const query: Record<string, unknown> = {};
     if (["active", "cancelled", "completed"].includes(status)) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/mongodb";
 import { SWIMMING_EVENTS } from "@/lib/constants";
+import { invalidateAuthMe } from "@/lib/authMeCache";
 import { getUserFromRequest } from "@/lib/jwt";
 import User from "@/models/User";
 import {
@@ -111,13 +112,17 @@ export async function PUT(req: NextRequest) {
         }
       }
 
+      // Only touch events that were sent, so a partial update keeps the rest.
       const mainEvents = sanitizeEvents(body.mainEvents, 3);
-      const extraEvents = sanitizeEvents(body.extraEvents, 2).filter(
-        (event) => !mainEvents.includes(event),
-      );
-
-      updates["profile.mainEvents"] = mainEvents;
-      updates["profile.extraEvents"] = extraEvents;
+      if ("mainEvents" in body) {
+        updates["profile.mainEvents"] = mainEvents;
+      }
+      if ("extraEvents" in body) {
+        updates["profile.extraEvents"] = sanitizeEvents(
+          body.extraEvents,
+          2,
+        ).filter((event) => !mainEvents.includes(event));
+      }
     } else {
       delete updates["profile.mainEvents"];
       delete updates["profile.extraEvents"];
@@ -136,6 +141,12 @@ export async function PUT(req: NextRequest) {
     )
       .select("email role profile")
       .lean();
+
+    if (!updated) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    invalidateAuthMe(authUser.userId);
 
     return NextResponse.json({ success: true, user: updated });
   } catch (error) {
