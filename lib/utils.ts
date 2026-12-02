@@ -159,6 +159,17 @@ export function toShortEventName(event: string): string {
     .replace("butterfly", "fly");
 }
 
+// "50 free" -> "50 freestyle", the names used inside the app
+export function toFullEventName(event: string): string {
+  return event
+    .trim()
+    .replace(/\bim\b/i, "individual medley")
+    .replace(/\bfree\b/i, "freestyle")
+    .replace(/\bback\b/i, "backstroke")
+    .replace(/\bbreast\b/i, "breaststroke")
+    .replace(/\bfly\b/i, "butterfly");
+}
+
 // Quotes a CSV value. A leading = + - @ would run as a formula in a spreadsheet.
 export function toCsvCell(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;

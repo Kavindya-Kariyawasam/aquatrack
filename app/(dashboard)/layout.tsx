@@ -19,6 +19,7 @@ const navItems = [
   { href: "/past-results", label: "Past Results" },
   { href: "/announcements", label: "Announcements" },
   { href: "/team", label: "Team" },
+  { href: "/finance", label: "Finance" },
   { href: "/admin", label: "Admin" },
 ];
 
@@ -60,10 +61,12 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const visibleNavItems = useMemo(() => {
     if (role === "admin") return navItems;
     if (role === "coach")
-      return navItems.filter((item) => item.href !== "/admin");
+      return navItems.filter(
+        (item) => item.href !== "/admin" && item.href !== "/finance",
+      );
 
     return navItems.filter(
-      (item) => item.href !== "/admin" && item.href !== "/team",
+      (item) => !["/admin", "/finance", "/team"].includes(item.href),
     );
   }, [role]);
 

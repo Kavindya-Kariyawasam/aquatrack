@@ -20,7 +20,10 @@ AquaTrack is a role-based swimming team management system built for the Universi
 - Team and statistics dashboards
 - Announcement publishing, status updates, and editing
 - Training set posting, generation, and private set requests
-- Past meet results viewer from static CSV data
+- Past meet results from static CSV data, plus an admin import for results
+  pasted from the team's "Results Log" sheet (stored in the database, not in
+  this public repository)
+- Admin-only finance page for income, expenses and notes
 - Timing export (CSV) for coaches and admins, matching the columns of the
   team's "Time Trials" sheet
 
@@ -137,6 +140,7 @@ change it under Attendance > Weekly Practice Schedule.
   - /announcements
   - /team
   - /admin
+  - /finance (admin only)
 
 ## Initial Admin Bootstrap
 
