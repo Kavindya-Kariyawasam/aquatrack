@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { notifyQuietly } from "@/lib/notifications";
 import SetRequest from "@/models/SetRequest";
 import TrainingSet from "@/models/TrainingSet";
 import User from "@/models/User";
@@ -189,6 +190,17 @@ export async function PATCH(req: NextRequest) {
 
     if (!updated) {
       return NextResponse.json({ error: "Request not found" }, { status: 404 });
+    }
+
+    if (privateSet) {
+      await notifyQuietly(
+        { userIds: [existingRequest.userId] },
+        {
+          title: "Your private training set is ready",
+          message: `Posted by ${managerDisplayName}`,
+          link: "/training",
+        },
+      );
     }
 
     return NextResponse.json({

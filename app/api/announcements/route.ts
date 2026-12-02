@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { notifyQuietly } from "@/lib/notifications";
 import { parseLimit } from "@/lib/security";
 import Announcement from "@/models/Announcement";
 import User from "@/models/User";
@@ -86,6 +87,15 @@ export async function POST(req: NextRequest) {
       postedBy: authUser.userId,
       postedByName: profile.callingName || profile.fullName || authUser.email,
     });
+
+    await notifyQuietly(
+      { audience: "all", exceptUserId: authUser.userId },
+      {
+        title: `New announcement: ${title}`,
+        message: content,
+        link: "/announcements",
+      },
+    );
 
     return NextResponse.json({ success: true, announcement }, { status: 201 });
   } catch (error) {

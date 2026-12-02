@@ -1,24 +1,34 @@
-import { createHash } from "crypto";
+import { timingSafeEqual } from "crypto";
 import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/mongodb";
-import User from "@/models/User";
+import {
+  hashResetCode,
+  RESET_CODE_LENGTH,
+  RESET_CODE_MAX_ATTEMPTS,
+} from "@/lib/resetCode";
 import {
   createRateLimiter,
   getRequestIdentifier,
   isStrongPassword,
-  sanitizeText,
+  normalizeEmail,
 } from "@/lib/security";
+import User from "@/models/User";
+
+const NO_STORE = { "Cache-Control": "no-store" };
 
 const resetLimiter = createRateLimiter({
   maxRequests: 8,
   windowMs: 60_000,
 });
 
+function fail(error: string, status: number) {
+  return NextResponse.json({ error }, { status, headers: NO_STORE });
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const clientId = getRequestIdentifier(req);
-    const limit = resetLimiter(clientId);
+    const limit = resetLimiter(getRequestIdentifier(req));
 
     if (!limit.allowed) {
       return NextResponse.json(
@@ -27,61 +37,84 @@ export async function POST(req: NextRequest) {
           status: 429,
           headers: {
             "Retry-After": String(limit.retryAfterSeconds),
-            "Cache-Control": "no-store",
+            ...NO_STORE,
           },
         },
       );
     }
 
-    const { token, password } = await req.json();
+    const body = await req.json();
+    const email = normalizeEmail(body.email);
+    const code = String(body.code || "").replace(/\s/g, "");
+    const nextPassword = String(body.password || "");
 
-    const rawToken = sanitizeText(token, 256);
-    const nextPassword = String(password || "");
-
-    if (!rawToken || !isStrongPassword(nextPassword)) {
-      return NextResponse.json(
-        {
-          error: "Token and a strong password are required",
-        },
-        { status: 400, headers: { "Cache-Control": "no-store" } },
+    if (!email || !new RegExp(`^\\d{${RESET_CODE_LENGTH}}$`).test(code)) {
+      return fail(
+        `Enter your email and the ${RESET_CODE_LENGTH}-digit code`,
+        400,
       );
     }
 
-    const hashedToken = createHash("sha256").update(rawToken).digest("hex");
+    // Checked before the code, so a weak password does not use up an attempt.
+    if (!isStrongPassword(nextPassword)) {
+      return fail(
+        "Password must be 8+ chars and include uppercase, lowercase, number, and symbol",
+        400,
+      );
+    }
 
     await dbConnect();
 
-    const user = await User.findOne({
-      resetPasswordToken: hashedToken,
-      resetPasswordExpires: { $gt: new Date() },
-    });
+    // Counting the attempt and reading the code in one step means parallel
+    // guesses cannot get past the limit.
+    const user = await User.findOneAndUpdate(
+      {
+        email,
+        resetPasswordToken: { $nin: ["", null] },
+        resetPasswordExpires: { $gt: new Date() },
+        resetPasswordAttempts: { $lt: RESET_CODE_MAX_ATTEMPTS },
+      },
+      { $inc: { resetPasswordAttempts: 1 } },
+      { new: true },
+    ).lean();
 
-    if (!user) {
-      return NextResponse.json(
-        { error: "Invalid or expired reset token" },
-        { status: 400, headers: { "Cache-Control": "no-store" } },
+    const expected = Buffer.from(hashResetCode(email, code));
+    const stored = Buffer.from(String(user?.resetPasswordToken || ""));
+    const isMatch =
+      stored.length === expected.length && timingSafeEqual(stored, expected);
+
+    if (!user || !isMatch) {
+      return fail(
+        "That code is wrong or has expired. After 5 wrong tries you need a new code.",
+        400,
       );
     }
 
-    user.password = await bcrypt.hash(nextPassword, 12);
-    user.resetPasswordToken = "";
-    user.resetPasswordExpires = undefined;
-    await user.save();
+    const updated = await User.findOneAndUpdate(
+      { _id: user._id, resetPasswordToken: user.resetPasswordToken },
+      {
+        $set: {
+          password: await bcrypt.hash(nextPassword, 12),
+          resetPasswordToken: "",
+          resetPasswordAttempts: 0,
+        },
+        $unset: { resetPasswordExpires: "" },
+      },
+    ).lean();
+
+    if (!updated) {
+      return fail("That code has already been used", 400);
+    }
 
     return NextResponse.json(
       {
         success: true,
         message: "Password reset successful. You can now sign in.",
       },
-      {
-        headers: { "Cache-Control": "no-store" },
-      },
+      { headers: NO_STORE },
     );
   } catch (error) {
     console.error("Reset password error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500, headers: { "Cache-Control": "no-store" } },
-    );
+    return fail("Internal server error", 500);
   }
 }

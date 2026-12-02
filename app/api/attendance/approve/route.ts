@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { LEAVE_TYPES } from "@/lib/constants";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { notifyQuietly } from "@/lib/notifications";
 import Attendance from "@/models/Attendance";
 
 export async function POST(req: NextRequest) {
@@ -113,6 +114,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "Attendance request not found" },
         { status: 404 },
+      );
+    }
+
+    if (nextStatus !== "absent-requested") {
+      const day = new Date(updated.date).toISOString().slice(0, 10);
+      await notifyQuietly(
+        { userIds: [updated.userId] },
+        {
+          title:
+            nextStatus === "absent-approved"
+              ? "Leave request approved"
+              : "Leave request rejected",
+          message: `Your ${updated.type} session on ${day}`,
+          link: "/attendance",
+        },
       );
     }
 

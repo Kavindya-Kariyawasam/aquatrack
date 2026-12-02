@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { LEAVE_TYPES } from "@/lib/constants";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { notifyQuietly } from "@/lib/notifications";
 import { normalizeAttendanceStatus } from "@/lib/utils";
 import Attendance from "@/models/Attendance";
 import Settings from "@/models/Settings";
@@ -193,6 +194,15 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
+
+    await notifyQuietly(
+      { audience: "managers", exceptUserId: authUser.userId },
+      {
+        title: "New leave request",
+        message: `${authUser.email} asked for leave for ${records.length} session${records.length > 1 ? "s" : ""}`,
+        link: "/attendance",
+      },
+    );
 
     return NextResponse.json({
       success: true,

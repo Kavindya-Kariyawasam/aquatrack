@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Menu, PanelLeftClose } from "lucide-react";
+import NotificationBell from "@/components/NotificationBell";
 import Button from "@/components/ui/Button";
 import { clearAuthMeCache, getAuthMeUser } from "@/lib/authMeClient";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ const navItems = [
   { href: "/stats", label: "Stats" },
   { href: "/past-results", label: "Past Results" },
   { href: "/announcements", label: "Announcements" },
+  { href: "/notifications", label: "Notifications" },
   { href: "/team", label: "Team" },
   { href: "/finance", label: "Finance" },
   { href: "/admin", label: "Admin" },
@@ -175,7 +177,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <section className="flex-1 min-w-0 p-4 md:p-8 lg:h-full lg:overflow-y-auto lg:min-h-0">
-        <div className="mb-4 flex items-center">
+        <div className="mb-4 flex items-center justify-between">
           <button
             type="button"
             onClick={() => setIsSidebarOpen((prev) => !prev)}
@@ -185,6 +187,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           >
             {isSidebarOpen ? <PanelLeftClose size={18} /> : <Menu size={18} />}
           </button>
+          <NotificationBell />
         </div>
         {children}
       </section>
