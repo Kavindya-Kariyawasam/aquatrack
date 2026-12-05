@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import EditUserModal from "@/components/ui/EditUserModal";
@@ -70,7 +71,9 @@ export default function TeamPage() {
       }
     };
 
-    void load();
+    load().catch(() => {
+      toast.error("Failed to load team. Please refresh the page.");
+    });
   }, []);
 
   const { men, women, unassigned } = useMemo(() => {
@@ -184,8 +187,8 @@ export default function TeamPage() {
   return (
     <div className="space-y-6">
       <h1 className="section-heading">Team Details</h1>
-      {renderTable("Mens Team", men)}
-      {renderTable("Womens Team", women)}
+      {renderTable("Men's Team", men)}
+      {renderTable("Women's Team", women)}
       {renderTable("Unassigned", unassigned)}
 
       <EditUserModal

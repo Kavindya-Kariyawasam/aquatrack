@@ -7,7 +7,12 @@ import {
   TEMPORARY_AI_ERROR,
 } from "@/lib/gemini";
 import { getUserFromRequest } from "@/lib/jwt";
-import { createRateLimiter, getRequestIdentifier } from "@/lib/security";
+import {
+  createRateLimiter,
+  getRequestIdentifier,
+  sanitizeText,
+} from "@/lib/security";
+import Settings from "@/models/Settings";
 
 const generateSetLimiter = createRateLimiter({
   maxRequests: 5,
@@ -54,7 +59,22 @@ export async function POST(req: NextRequest) {
 
     await dbConnect();
 
-    const previousSets = await TrainingSet.find({ type })
+    const settings = await Settings.findOne()
+      .sort({ updatedAt: -1 })
+      .select("aiGenerationEnabled")
+      .lean();
+    if (settings?.aiGenerationEnabled === false) {
+      return NextResponse.json(
+        { error: "AI set generation is currently disabled by admin" },
+        { status: 403 },
+      );
+    }
+
+    // Private sets belong to one swimmer and must not shape anyone else's set.
+    const previousSets = await TrainingSet.find({
+      type,
+      isPrivate: { $ne: true },
+    })
       .sort({ date: -1 })
       .limit(15)
       .select("content");
@@ -74,7 +94,7 @@ export async function POST(req: NextRequest) {
 
     const generatedSet = await generateTrainingSet({
       type,
-      focus,
+      focus: sanitizeText(focus, 200),
       previousSets: previousSetContents,
     });
 

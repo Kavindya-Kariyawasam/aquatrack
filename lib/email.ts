@@ -1,11 +1,8 @@
 import nodemailer from "nodemailer";
 
-type ResetEmailPayload = {
-  to: string;
-  resetUrl: string;
-};
+const BCC_BATCH_SIZE = 50;
 
-function createTransport() {
+function getMailer() {
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT || "0");
   const user = process.env.SMTP_USER;
@@ -15,46 +12,91 @@ function createTransport() {
     return null;
   }
 
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: {
-      user,
-      pass,
-    },
-  });
+  return {
+    from: process.env.SMTP_FROM || user,
+    transport: nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    }),
+  };
 }
 
-export async function sendPasswordResetEmail(payload: ResetEmailPayload) {
-  const transport = createTransport();
-  const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+export function isEmailConfigured(): boolean {
+  return getMailer() !== null;
+}
 
-  if (!transport || !from) {
-    console.warn("SMTP is not configured; password reset email was not sent.");
-    console.info(`Password reset URL for ${payload.to}: ${payload.resetUrl}`);
-    return false;
+export async function sendPasswordResetCode(payload: {
+  to: string;
+  code: string;
+  minutes: number;
+}) {
+  const mailer = getMailer();
+
+  if (!mailer) {
+    console.warn("SMTP is not configured; password reset code was not sent.");
+    // The code grants account access, so it must never reach production logs.
+    if (process.env.NODE_ENV !== "production") {
+      console.info(`Password reset code for ${payload.to}: ${payload.code}`);
+    }
+    return;
   }
 
-  await transport.sendMail({
-    from,
+  await mailer.transport.sendMail({
+    from: mailer.from,
     to: payload.to,
-    subject: "AquaTrack Password Reset",
-    text: `You requested a password reset for your AquaTrack account.\n\nUse this link within 30 minutes:\n${payload.resetUrl}\n\nIf you did not request this, please ignore this email.`,
+    subject: "Your AquaTrack password reset code",
+    text: `Your AquaTrack password reset code is ${payload.code}\n\nEnter it on the Reset Password page within ${payload.minutes} minutes. Never share this code with anyone.\n\nIf you did not ask for it, you can ignore this email.`,
     html: `
       <div style="font-family: Arial, Helvetica, sans-serif; line-height: 1.6; color: #111;">
-        <h2 style="margin-bottom: 12px;">AquaTrack Password Reset</h2>
-        <p>You requested a password reset for your AquaTrack account.</p>
-        <p>
-          <a href="${payload.resetUrl}" style="display:inline-block;padding:10px 16px;background:#1459c8;color:#fff;text-decoration:none;border-radius:8px;">
-            Reset Password
-          </a>
-        </p>
-        <p style="word-break: break-all;">Or open this URL directly: ${payload.resetUrl}</p>
-        <p>This link expires in 30 minutes. If you did not request this, you can ignore this email.</p>
+        <h2 style="margin-bottom: 12px;">AquaTrack password reset</h2>
+        <p>Enter this code on the Reset Password page within ${payload.minutes} minutes:</p>
+        <p style="font-size: 28px; font-weight: bold; letter-spacing: 4px;">${payload.code}</p>
+        <p>Never share this code with anyone. If you did not ask for it, you can ignore this email.</p>
       </div>
     `,
   });
+}
 
-  return true;
+// Recipients go in BCC so that nobody sees anyone else's address. Returns how
+// many addresses the mail server accepted the message for.
+export async function sendNotificationEmail(payload: {
+  recipients: string[];
+  title: string;
+  message: string;
+}): Promise<number> {
+  const mailer = getMailer();
+  if (!mailer) return 0;
+
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  let sent = 0;
+
+  for (let i = 0; i < payload.recipients.length; i += BCC_BATCH_SIZE) {
+    const batch = payload.recipients.slice(i, i + BCC_BATCH_SIZE);
+    try {
+      const result = await mailer.transport.sendMail({
+        from: mailer.from,
+        to: mailer.from,
+        bcc: batch,
+        subject: `AquaTrack: ${payload.title}`,
+        text: `${payload.message || payload.title}${appUrl ? `\n\nOpen AquaTrack: ${appUrl}` : ""}`,
+      });
+      const rejected = new Set(
+        (result.rejected || []).map((entry) =>
+          (typeof entry === "string" ? entry : entry.address).toLowerCase(),
+        ),
+      );
+      sent += batch.filter(
+        (address) => !rejected.has(address.toLowerCase()),
+      ).length;
+    } catch (error) {
+      console.error("Notification email batch failed:", error);
+    }
+  }
+
+  return sent;
 }

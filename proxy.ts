@@ -12,7 +12,7 @@ const publicRoutes = [
   "/api/auth/forgot-password",
   "/api/auth/reset-password",
 ];
-const adminRoutes = ["/admin", "/api/export"];
+const adminRoutes = ["/admin", "/finance", "/api/finance", "/api/export"];
 const coachOrAdminRoutes = ["/api/users", "/team", "/api/attendance/approve"];
 const selfAllowedRoutes = ["/api/users/profile"];
 

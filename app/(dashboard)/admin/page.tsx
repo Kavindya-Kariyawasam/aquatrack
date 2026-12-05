@@ -189,7 +189,7 @@ export default function AdminPage() {
           meetId,
           name: editMeetName,
           type: editMeetType,
-          date: editMeetDate || undefined,
+          date: editMeetDate,
         }),
       });
 
@@ -391,6 +391,11 @@ export default function AdminPage() {
     userId: string,
     role: "swimmer" | "coach" | "admin",
   ) => {
+    const target = users.find((user) => user._id === userId);
+    if (!window.confirm(`Change ${target?.email || "this user"} to ${role}?`)) {
+      return;
+    }
+
     try {
       const response = await fetch("/api/users", {
         method: "PATCH",
@@ -748,6 +753,7 @@ export default function AdminPage() {
                     <td>{user.email}</td>
                     <td>
                       <select
+                        aria-label={`Role for ${user.email}`}
                         className="input-field min-w-[130px]"
                         value={user.role}
                         onChange={(event) =>

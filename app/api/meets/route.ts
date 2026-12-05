@@ -171,13 +171,14 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const setObj: any = { name, normalizedName, type };
-    if (date !== undefined) setObj.date = date;
+    // An empty date clears it; leaving the field out keeps the saved one.
+    const shouldClearDate = "date" in body && !date;
 
     const meet = await MeetCatalog.findByIdAndUpdate(
       meetId,
       {
-        $set: setObj,
+        $set: { name, normalizedName, type, ...(date ? { date } : {}) },
+        ...(shouldClearDate ? { $unset: { date: "" } } : {}),
       },
       { new: true },
     ).lean();

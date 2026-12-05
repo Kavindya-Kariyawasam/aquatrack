@@ -1,14 +1,19 @@
-import { randomBytes, createHash } from "crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { sendPasswordResetCode } from "@/lib/email";
 import dbConnect from "@/lib/mongodb";
-import User from "@/models/User";
+import {
+  generateResetCode,
+  hashResetCode,
+  RESET_CODE_COOLDOWN_MS,
+  RESET_CODE_MINUTES,
+} from "@/lib/resetCode";
 import {
   createRateLimiter,
   getRequestIdentifier,
   isValidEmailFormat,
   normalizeEmail,
 } from "@/lib/security";
-import { sendPasswordResetEmail } from "@/lib/email";
+import User from "@/models/User";
 
 const forgotLimiter = createRateLimiter({
   maxRequests: 5,
@@ -17,8 +22,7 @@ const forgotLimiter = createRateLimiter({
 
 export async function POST(req: NextRequest) {
   try {
-    const clientId = getRequestIdentifier(req);
-    const limit = forgotLimiter(clientId);
+    const limit = forgotLimiter(getRequestIdentifier(req));
 
     if (!limit.allowed) {
       return NextResponse.json(
@@ -36,53 +40,59 @@ export async function POST(req: NextRequest) {
     const { email } = await req.json();
     const normalizedEmail = normalizeEmail(email);
 
-    if (!normalizedEmail || !isValidEmailFormat(normalizedEmail)) {
-      return NextResponse.json(
+    if (isValidEmailFormat(normalizedEmail)) {
+      await dbConnect();
+
+      const code = generateResetCode();
+      const now = Date.now();
+
+      // One code per minute per account. This stops inbox flooding and limits
+      // how many codes someone can guess against.
+      const user = await User.findOneAndUpdate(
         {
-          success: true,
-          message: "If that email exists, reset instructions were generated.",
+          email: normalizedEmail,
+          $or: [
+            { resetPasswordRequestedAt: null },
+            {
+              resetPasswordRequestedAt: {
+                $lt: new Date(now - RESET_CODE_COOLDOWN_MS),
+              },
+            },
+          ],
         },
-        { headers: { "Cache-Control": "no-store" } },
-      );
-    }
-
-    await dbConnect();
-
-    const user = await User.findOne({ email: normalizedEmail });
-
-    if (!user) {
-      return NextResponse.json(
         {
-          success: true,
-          message: "If that email exists, reset instructions were generated.",
+          $set: {
+            resetPasswordToken: hashResetCode(normalizedEmail, code),
+            resetPasswordExpires: new Date(now + RESET_CODE_MINUTES * 60_000),
+            resetPasswordRequestedAt: new Date(now),
+            resetPasswordAttempts: 0,
+          },
         },
-        { headers: { "Cache-Control": "no-store" } },
-      );
+      ).lean();
+
+      if (user) {
+        // Sent after the response, so the reply takes the same time whether or
+        // not the account exists.
+        after(async () => {
+          try {
+            await sendPasswordResetCode({
+              to: normalizedEmail,
+              code,
+              minutes: RESET_CODE_MINUTES,
+            });
+          } catch (mailError) {
+            console.error("Password reset email failed:", mailError);
+          }
+        });
+      }
     }
-
-    const rawToken = randomBytes(32).toString("hex");
-    const hashedToken = createHash("sha256").update(rawToken).digest("hex");
-
-    user.resetPasswordToken = hashedToken;
-    user.resetPasswordExpires = new Date(Date.now() + 1000 * 60 * 30);
-    await user.save();
-
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
-    const resetUrl = `${appUrl}/reset-password?token=${rawToken}`;
-
-    await sendPasswordResetEmail({
-      to: normalizedEmail,
-      resetUrl,
-    });
 
     return NextResponse.json(
       {
         success: true,
-        message: "If that email exists, reset instructions were sent.",
+        message: "If that email has an account, a reset code was sent.",
       },
-      {
-        headers: { "Cache-Control": "no-store" },
-      },
+      { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
     console.error("Forgot password error:", error);

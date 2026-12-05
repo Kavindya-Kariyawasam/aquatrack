@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { LEAVE_TYPES } from "@/lib/constants";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { notifyQuietly } from "@/lib/notifications";
+import { normalizeAttendanceStatus } from "@/lib/utils";
 import Attendance from "@/models/Attendance";
 import Settings from "@/models/Settings";
 
@@ -61,7 +63,9 @@ export async function POST(req: NextRequest) {
       .trim()
       .toLowerCase();
     const leaveType = String(body.leaveType || "").trim();
-    const reason = String(body.reason || "").trim();
+    const reason = String(body.reason || "")
+      .trim()
+      .slice(0, 200);
 
     const normalizedDates = Array.from(
       new Set(
@@ -80,9 +84,9 @@ export async function POST(req: NextRequest) {
 
     await dbConnect();
 
-    const settings = await Settings.findOne().lean();
+    const settings = await Settings.findOne().sort({ updatedAt: -1 }).lean();
 
-    if (!(leaveType in LEAVE_TYPES)) {
+    if (!Object.prototype.hasOwnProperty.call(LEAVE_TYPES, leaveType)) {
       return NextResponse.json(
         { error: "Invalid leave type" },
         { status: 400 },
@@ -98,12 +102,8 @@ export async function POST(req: NextRequest) {
 
     const holidays = (settings?.holidays || []) as Array<{
       date: Date | string;
+      sessionType: "swimming" | "land" | "none";
     }>;
-    const holidayKeys = new Set(
-      holidays.map((holiday) =>
-        new Date(holiday.date).toISOString().slice(0, 10),
-      ),
-    );
 
     const records: unknown[] = [];
     const failedDates: Array<{ date: string; error: string }> = [];
@@ -115,18 +115,9 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      const dayKey = date.toISOString().slice(0, 10);
-      if (holidayKeys.has(dayKey)) {
-        failedDates.push({
-          date: dateText,
-          error: "Cannot request leave on a holiday/no-practice day",
-        });
-        continue;
-      }
-
       let resolvedType = providedType;
       if (resolvedType !== "swimming" && resolvedType !== "land") {
-        const weekdayKey = WEEKDAY_KEYS[date.getDay()];
+        const weekdayKey = WEEKDAY_KEYS[date.getUTCDay()];
         const inferredType = settings?.weeklySchedule?.[weekdayKey];
 
         if (inferredType === "swimming" || inferredType === "land") {
@@ -140,14 +131,52 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      // "none" means the holiday covers every session that day.
+      const isHoliday = holidays.some(
+        (holiday) =>
+          new Date(holiday.date).toISOString().slice(0, 10) === dateText &&
+          (holiday.sessionType === "none" ||
+            holiday.sessionType === resolvedType),
+      );
+      if (isHoliday) {
+        failedDates.push({
+          date: dateText,
+          error: "Cannot request leave on a holiday/no-practice day",
+        });
+        continue;
+      }
+
+      const sessionKey = { userId: authUser.userId, date, type: resolvedType };
+      const existing = await Attendance.findOne(sessionKey).lean();
+
+      // A request must not overwrite what a coach has already recorded.
+      if (
+        existing?.status === "present" ||
+        existing?.status === "absent-approved"
+      ) {
+        failedDates.push({
+          date: dateText,
+          error:
+            existing.status === "present"
+              ? "You are already marked present for this session"
+              : "Leave is already approved for this session",
+        });
+        continue;
+      }
+
+      const wasMarkedAbsent =
+        normalizeAttendanceStatus(existing?.status) === "absent" ||
+        existing?.previousStatus === "absent";
+
       const record = await Attendance.findOneAndUpdate(
-        { userId: authUser.userId, date, type: resolvedType },
+        sessionKey,
         {
           $set: {
             status: "absent-requested",
             leaveType,
             reason,
             requestedAt: new Date(),
+            previousStatus: wasMarkedAbsent ? "absent" : "",
           },
         },
         { upsert: true, new: true },
@@ -165,6 +194,15 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
+
+    await notifyQuietly(
+      { audience: "managers", exceptUserId: authUser.userId },
+      {
+        title: "New leave request",
+        message: `${authUser.email} asked for leave for ${records.length} session${records.length > 1 ? "s" : ""}`,
+        link: "/attendance",
+      },
+    );
 
     return NextResponse.json({
       success: true,
@@ -226,7 +264,14 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    await Attendance.findByIdAndDelete(attendanceId);
+    if (record.previousStatus === "absent") {
+      await Attendance.findByIdAndUpdate(attendanceId, {
+        $set: { status: "absent", previousStatus: "" },
+        $unset: { leaveType: "", reason: "", requestedAt: "" },
+      });
+    } else {
+      await Attendance.findByIdAndDelete(attendanceId);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

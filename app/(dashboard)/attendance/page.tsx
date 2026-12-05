@@ -8,8 +8,8 @@ import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import { getAuthMeUser } from "@/lib/authMeClient";
-import { LEAVE_TYPES } from "@/lib/constants";
-import { formatDate } from "@/lib/utils";
+import { DEFAULT_WEEKLY_SCHEDULE, LEAVE_TYPES } from "@/lib/constants";
+import { currentIsoMonth, formatDate, todayIsoDate } from "@/lib/utils";
 
 type Role = "swimmer" | "coach" | "admin";
 
@@ -165,7 +165,7 @@ function toIsoDate(dateLike: Date | string) {
 export default function AttendancePage() {
   const [role, setRole] = useState<Role>("swimmer");
   const [isRoleLoaded, setIsRoleLoaded] = useState(false);
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayIsoDate());
   const [selectedLeaveDates, setSelectedLeaveDates] = useState<string[]>([]);
   const [type, setType] = useState<"swimming" | "land">("swimming");
   const [leaveType, setLeaveType] = useState<keyof typeof LEAVE_TYPES>("exam");
@@ -176,11 +176,11 @@ export default function AttendancePage() {
     "all",
   );
   const [leaveMonth, setLeaveMonth] = useState(
-    new Date().toISOString().slice(0, 7),
+    currentIsoMonth(),
   );
 
   const [monthFilter, setMonthFilter] = useState(
-    new Date().toISOString().slice(0, 7),
+    currentIsoMonth(),
   );
   const [leaveLogsFilter, setLeaveLogsFilter] = useState<LeaveLogFilter>("all");
   const [attendanceLogsFilter, setAttendanceLogsFilter] =
@@ -193,7 +193,7 @@ export default function AttendancePage() {
     [],
   );
   const [managerDate, setManagerDate] = useState(
-    new Date().toISOString().slice(0, 10),
+    todayIsoDate(),
   );
   const [managerType, setManagerType] = useState<"swimming" | "land">(
     "swimming",
@@ -232,15 +232,7 @@ export default function AttendancePage() {
 
   const [weeklySchedule, setWeeklySchedule] = useState<
     Record<string, "swimming" | "land" | "none">
-  >({
-    monday: "swimming",
-    tuesday: "swimming",
-    wednesday: "none",
-    thursday: "none",
-    friday: "swimming",
-    saturday: "land",
-    sunday: "none",
-  });
+  >(DEFAULT_WEEKLY_SCHEDULE);
   const [holidays, setHolidays] = useState<
     Array<{
       date: string;
@@ -250,7 +242,7 @@ export default function AttendancePage() {
   >([]);
   const [specialDates, setSpecialDates] = useState<SpecialDateItem[]>([]);
   const [holidayDate, setHolidayDate] = useState(
-    new Date().toISOString().slice(0, 10),
+    todayIsoDate(),
   );
   const [holidayReason, setHolidayReason] = useState("");
   const [holidayType, setHolidayType] = useState<"swimming" | "land" | "none">(
@@ -258,7 +250,7 @@ export default function AttendancePage() {
   );
   const [showAllHolidays, setShowAllHolidays] = useState(false);
   const [specialDate, setSpecialDate] = useState(
-    new Date().toISOString().slice(0, 10),
+    todayIsoDate(),
   );
   const [specialLabel, setSpecialLabel] = useState("");
   const [specialCategory, setSpecialCategory] =
@@ -502,8 +494,14 @@ export default function AttendancePage() {
       }
 
       if (data.failedCount > 0) {
+        const skipped = (
+          data.failedDates as Array<{ date: string; error: string }>
+        )
+          .map((item) => `${item.date}: ${item.error}`)
+          .join("\n");
         toast.success(
-          `Submitted ${data.submittedCount} request${data.submittedCount > 1 ? "s" : ""}. ${data.failedCount} date${data.failedCount > 1 ? "s" : ""} skipped.`,
+          `Submitted ${data.submittedCount} request${data.submittedCount > 1 ? "s" : ""}. Skipped:\n${skipped}`,
+          { duration: 8000 },
         );
       } else {
         toast.success(
@@ -513,7 +511,7 @@ export default function AttendancePage() {
 
       setSelectedLeaveDates([]);
       setReason("");
-      await loadSwimmerRecords();
+      await Promise.all([loadSwimmerRecords(), loadCalendarRecords()]);
     } catch {
       toast.error("Network error");
     } finally {
@@ -895,7 +893,11 @@ export default function AttendancePage() {
             ? "Marked approved absence"
             : "Marked absent",
       );
-      await Promise.all([loadManagerRecords(), loadCalendarRecords()]);
+      await Promise.all([
+        loadManagerRecords(),
+        loadCalendarRecords(),
+        loadSummary(),
+      ]);
     } catch {
       toast.error("Network error while marking attendance");
     } finally {
@@ -1530,16 +1532,20 @@ export default function AttendancePage() {
                       <td>{record.leaveType || "-"}</td>
                       <td>{record.reason || "-"}</td>
                       <td>
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteLeaveRequest(record)}
-                          disabled={deletingLeaveRequestId === record._id}
-                          aria-label="Delete leave request"
-                          title="Delete leave request"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/40 bg-red-500/15 text-red-300 transition hover:bg-red-500/25 disabled:opacity-60 disabled:cursor-not-allowed"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {record.status === "absent-requested" ? (
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteLeaveRequest(record)}
+                            disabled={deletingLeaveRequestId === record._id}
+                            aria-label="Delete leave request"
+                            title="Delete leave request"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/40 bg-red-500/15 text-red-300 transition hover:bg-red-500/25 disabled:opacity-60 disabled:cursor-not-allowed"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        ) : (
+                          "-"
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -2217,6 +2223,7 @@ export default function AttendancePage() {
         )}
       </Card>
 
+      {role === "admin" && (
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <Card>
           <h2 className="text-xl font-semibold text-primary-300 mb-3">
@@ -2418,6 +2425,7 @@ export default function AttendancePage() {
           </div>
         </Card>
       </div>
+      )}
 
       {leaveApprovalTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">

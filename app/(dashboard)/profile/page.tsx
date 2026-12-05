@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
+import { clearAuthMeCache } from "@/lib/authMeClient";
 import { FACULTIES, SWIMMING_EVENTS } from "@/lib/constants";
 import {
   isValidNICNumber,
@@ -221,6 +222,7 @@ export default function ProfilePage() {
         return;
       }
 
+      clearAuthMeCache();
       toast.success("Profile updated");
     } catch {
       toast.error("Network error while saving profile");

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import toast from "react-hot-toast";
 import Button from "@/components/ui/Button";
@@ -8,6 +9,7 @@ import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 
 export default function ForgotPasswordPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -25,11 +27,20 @@ export default function ForgotPasswordPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        toast.error(data.error || "Failed to initialize reset");
+        toast.error(data.error || "Failed to send the code");
         return;
       }
 
-      toast.success("If your account exists, reset instructions were sent.");
+      toast.success("If that email has an account, a code is on its way.", {
+        duration: 6000,
+      });
+      // Kept out of the URL so the address does not end up in logs.
+      try {
+        sessionStorage.setItem("resetEmail", email);
+      } catch {
+        // The next page asks for the email anyway.
+      }
+      router.push("/reset-password");
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
@@ -42,7 +53,8 @@ export default function ForgotPasswordPage() {
       <Card className="w-full max-w-md" hover>
         <h1 className="section-heading mb-2">Forgot Password</h1>
         <p className="text-gray-400 mb-6">
-          Enter your account email to receive a password reset link
+          Enter your account email and we will send you a code to set a new
+          password
         </p>
 
         <form className="space-y-4" onSubmit={onSubmit}>
@@ -56,7 +68,7 @@ export default function ForgotPasswordPage() {
           />
 
           <Button type="submit" className="w-full" isLoading={isLoading}>
-            Send Reset Link
+            Send Code
           </Button>
         </form>
 

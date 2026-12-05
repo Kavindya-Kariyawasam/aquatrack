@@ -12,16 +12,17 @@ import Input from "@/components/ui/Input";
 export default function ResetPasswordPage() {
   const router = useRouter();
 
-  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const queryToken = params.get("token") || "";
-    if (queryToken) {
-      setToken(queryToken);
+    try {
+      setEmail(sessionStorage.getItem("resetEmail") || "");
+    } catch {
+      // Storage can be blocked. The person types their email instead.
     }
   }, []);
 
@@ -33,7 +34,7 @@ export default function ResetPasswordPage() {
       const response = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, password }),
+        body: JSON.stringify({ email, code, password }),
       });
 
       const data = await response.json();
@@ -43,7 +44,12 @@ export default function ResetPasswordPage() {
         return;
       }
 
-      toast.success("Password reset successful");
+      try {
+        sessionStorage.removeItem("resetEmail");
+      } catch {
+        // Nothing to clear.
+      }
+      toast.success("Password updated. You can sign in now.");
       router.push("/login");
     } catch {
       toast.error("Network error. Please try again.");
@@ -57,15 +63,25 @@ export default function ResetPasswordPage() {
       <Card className="w-full max-w-md" hover>
         <h1 className="section-heading mb-2">Reset Password</h1>
         <p className="text-gray-400 mb-6">
-          Set a new password for your account
+          Enter the 8-digit code from your email. It works for 15 minutes.
         </p>
 
         <form className="space-y-4" onSubmit={onSubmit}>
           <Input
-            label="Reset Token"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="Paste reset token"
+            label="Email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@uom.lk"
+            required
+          />
+          <Input
+            label="Code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="12345678"
             required
           />
           <div>
@@ -86,16 +102,33 @@ export default function ResetPasswordPage() {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Use a strong password"
+              aria-label="New password"
+              autoComplete="new-password"
+              placeholder="Choose a new password"
               required
             />
+            <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">
+              Use 8 or more characters with an uppercase letter, a lowercase
+              letter, a number and a symbol.
+            </p>
           </div>
+
           <Button type="submit" className="w-full" isLoading={isLoading}>
             Update Password
           </Button>
         </form>
 
         <p className="mt-6 text-sm text-gray-400 text-center">
+          No code? Check your spam folder or{" "}
+          <Link
+            href="/forgot-password"
+            className="text-primary-400 hover:text-primary-300"
+          >
+            send a new one
+          </Link>
+        </p>
+
+        <p className="mt-3 text-sm text-gray-400 text-center">
           Back to{" "}
           <Link
             href="/login"

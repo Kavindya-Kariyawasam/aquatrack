@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (
-      status === "absent-approved" &&
+      normalizedStatus === "absent-approved" &&
       !Object.prototype.hasOwnProperty.call(LEAVE_TYPES, leaveType)
     ) {
       return NextResponse.json(
@@ -154,14 +154,23 @@ export async function POST(req: NextRequest) {
     await dbConnect();
 
     const updateDoc: Record<string, Record<string, unknown>> = {
-      $set: { status: normalizedStatus },
+      $set: { status: normalizedStatus, previousStatus: "" },
     };
 
     if (normalizedStatus === "absent-approved") {
       updateDoc.$set.leaveType = leaveType;
       updateDoc.$set.reason = reason.slice(0, 200);
+      updateDoc.$set.approvedBy = authUser.userId;
+      updateDoc.$set.approvedAt = new Date();
+      updateDoc.$unset = { rejectedAt: "" };
     } else {
-      updateDoc.$unset = { leaveType: "", reason: "" };
+      updateDoc.$unset = {
+        leaveType: "",
+        reason: "",
+        approvedBy: "",
+        approvedAt: "",
+        rejectedAt: "",
+      };
     }
 
     const record = await Attendance.findOneAndUpdate(

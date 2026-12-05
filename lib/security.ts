@@ -68,6 +68,17 @@ export function isStrongPassword(password: string): boolean {
   return hasUpper && hasLower && hasNumber && hasSymbol;
 }
 
+export function parseLimit(
+  value: string | null,
+  fallback: number,
+  max: number,
+): number {
+  const parsed = Math.floor(Number(value ?? fallback));
+  return Number.isFinite(parsed) && parsed > 0
+    ? Math.min(parsed, max)
+    : fallback;
+}
+
 export function getRequestIdentifier(req: NextRequest): string {
   const forwardedFor = req.headers.get("x-forwarded-for") || "";
   const firstIp = forwardedFor.split(",")[0]?.trim();

@@ -1,15 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/jwt";
 import dbConnect from "@/lib/mongodb";
+import { timeToSeconds } from "@/lib/utils";
 import Timing from "@/models/Timing";
-
-function toSeconds(time: string): number {
-  const parts = time.split(":");
-  if (parts.length === 2) {
-    return Number(parts[0]) * 60 + Number(parts[1]);
-  }
-  return Number(time);
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -37,7 +30,7 @@ export async function GET(req: NextRequest) {
       const event = timing.event;
       const current = bestByEvent[event];
 
-      if (!current || toSeconds(timing.time) < toSeconds(current)) {
+      if (!current || timeToSeconds(timing.time) < timeToSeconds(current)) {
         bestByEvent[event] = timing.time;
       }
     }

@@ -8,7 +8,7 @@ import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import { getAuthMeUser } from "@/lib/authMeClient";
 import { SWIMMING_EVENTS } from "@/lib/constants";
-import { formatDate } from "@/lib/utils";
+import { formatDate, getTimeError, todayIsoDate } from "@/lib/utils";
 
 type Role = "swimmer" | "coach" | "admin";
 type SwimmingEvent = (typeof SWIMMING_EVENTS)[number];
@@ -20,6 +20,7 @@ type Timing = {
   date: string;
   type: "trial" | "meet";
   meetName?: string;
+  notes?: string;
 };
 
 type OverallRow = {
@@ -48,7 +49,7 @@ export default function ProgressPage() {
   const [isRoleLoaded, setIsRoleLoaded] = useState(false);
   const [event, setEvent] = useState<SwimmingEvent>(SWIMMING_EVENTS[0]);
   const [time, setTime] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayIsoDate());
   const [type, setType] = useState<"trial" | "meet">("trial");
   const [meetName, setMeetName] = useState("");
   const [notes, setNotes] = useState("");
@@ -73,9 +74,7 @@ export default function ProgressPage() {
   const [editingTimingId, setEditingTimingId] = useState<string | null>(null);
   const [editEvent, setEditEvent] = useState<SwimmingEvent>(SWIMMING_EVENTS[0]);
   const [editTime, setEditTime] = useState("");
-  const [editDate, setEditDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [editDate, setEditDate] = useState(todayIsoDate());
   const [editType, setEditType] = useState<"trial" | "meet">("trial");
   const [editMeetName, setEditMeetName] = useState("");
   const [editNotes, setEditNotes] = useState("");
@@ -159,13 +158,30 @@ export default function ProgressPage() {
   }, []);
 
   const onAddTiming = async () => {
+    const timeError = getTimeError(event, time.trim());
+    if (timeError) {
+      toast.error(timeError, { duration: 6000 });
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       const response = await fetch("/api/timings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event, time, date, type, meetName, notes }),
+        body: JSON.stringify({
+          event,
+          time,
+          date,
+          type,
+          meetName,
+          notes,
+          // Coaches and admins record times for the swimmer they opened.
+          ...(isManager && selectedSwimmer
+            ? { userId: selectedSwimmer.userId }
+            : {}),
+        }),
       });
 
       const data = await response.json();
@@ -177,9 +193,14 @@ export default function ProgressPage() {
 
       toast.success("Timing added");
       setTime("");
-      setMeetName("");
       setNotes("");
       await loadData();
+      if (isManager && selectedSwimmer) {
+        // Keep the meet name so a whole time trial can be entered quickly.
+        await onOpenSwimmer(selectedSwimmer);
+      } else {
+        setMeetName("");
+      }
     } catch {
       toast.error("Network error");
     } finally {
@@ -227,7 +248,7 @@ export default function ProgressPage() {
     setEditDate(new Date(timing.date).toISOString().slice(0, 10));
     setEditType(timing.type);
     setEditMeetName(timing.meetName || "");
-    setEditNotes("");
+    setEditNotes(timing.notes || "");
   };
 
   const cancelEditTiming = () => {
@@ -271,6 +292,10 @@ export default function ProgressPage() {
   };
 
   const onDeleteTiming = async (timingId: string) => {
+    if (!window.confirm("Delete this timing? This cannot be undone.")) {
+      return;
+    }
+
     setDeletingTimingId(timingId);
     try {
       const response = await fetch("/api/timings", {
@@ -297,6 +322,120 @@ export default function ProgressPage() {
     }
   };
 
+  const addTimingForm = (
+    <Card className="xl:col-span-2">
+      <h2 className="text-xl font-semibold text-primary-300 mb-4">
+        {isManager && selectedSwimmer
+          ? `Add Timing for ${selectedSwimmer.name}`
+          : "Add Timing"}
+      </h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Select
+          label="Event"
+          value={event}
+          onChange={(e) => setEvent(e.target.value as SwimmingEvent)}
+          options={SWIMMING_EVENTS.map((value) => ({
+            value,
+            label: value,
+          }))}
+        />
+        <Input
+          label="Time (1:05.32 or 26.45)"
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+          placeholder="1:05.32"
+        />
+        <div className="w-full relative">
+          <label
+            htmlFor="meet-name"
+            className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-2"
+          >
+            Meet Name
+          </label>
+          <input
+            id="meet-name"
+            autoComplete="off"
+            className="input-field w-full"
+            value={meetName}
+            onChange={(e) => {
+              const nextValue = e.target.value;
+              setMeetName(nextValue);
+              setShowMeetSuggestions(true);
+
+              const exactMatch = meetCatalog.find(
+                (item) =>
+                  item.name.toLowerCase() ===
+                  nextValue.trim().toLowerCase(),
+              );
+              if (exactMatch) {
+                setType(exactMatch.type);
+                if (exactMatch.date) {
+                  setDate(
+                    new Date(exactMatch.date).toISOString().slice(0, 10),
+                  );
+                }
+              }
+            }}
+            onFocus={() => setShowMeetSuggestions(true)}
+            onBlur={() => {
+              setTimeout(() => setShowMeetSuggestions(false), 120);
+            }}
+            placeholder="Search or enter meet/trial name"
+          />
+
+          {showMeetSuggestions && meetSuggestions.length > 0 && (
+            <div className="absolute z-40 mt-1 max-h-52 w-full overflow-auto rounded-lg border border-primary-500/30 bg-white dark:bg-dark-card shadow-lg">
+              {meetSuggestions.map((item) => (
+                <button
+                  type="button"
+                  key={item._id}
+                  className="w-full text-left px-3 py-2 text-sm hover:bg-primary-500/10 flex items-center justify-between gap-2"
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    onSelectMeet(item);
+                  }}
+                >
+                  <span className="text-slate-700 dark:text-gray-100">
+                    {item.name}
+                  </span>
+                  <span className="text-xs uppercase tracking-wide text-primary-300">
+                    {item.type}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <Input
+          label="Date"
+          type="date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <Select
+          label="Type"
+          value={type}
+          onChange={(e) => setType(e.target.value as "trial" | "meet")}
+          options={[
+            { value: "trial", label: "Trial" },
+            { value: "meet", label: "Meet" },
+          ]}
+        />
+        <Input
+          label="Notes"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </div>
+
+      <div className="mt-4">
+        <Button onClick={onAddTiming} isLoading={isSubmitting}>
+          Save Timing
+        </Button>
+      </div>
+    </Card>
+  );
+
   if (!isRoleLoaded) {
     return (
       <div className="space-y-6">
@@ -311,7 +450,16 @@ export default function ProgressPage() {
   if (isManager) {
     return (
       <div className="space-y-6">
-        <h1 className="section-heading">Team Progress</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="section-heading">Team Progress</h1>
+          <a
+            href="/api/timings/export"
+            download
+            className="rounded-lg border border-primary-500/30 px-4 py-2 text-sm font-semibold text-primary-400 transition hover:bg-primary-500/10"
+          >
+            Export timings (CSV)
+          </a>
+        </div>
         <Card>
           <h2 className="text-xl font-semibold text-primary-300 mb-4">
             Swimmer Timing Overview
@@ -336,7 +484,11 @@ export default function ProgressPage() {
                       className="cursor-pointer"
                       onClick={() => void onOpenSwimmer(row)}
                     >
-                      <td>{row.name}</td>
+                      <td>
+                        <button type="button" className="text-left underline">
+                          {row.name}
+                        </button>
+                      </td>
                       <td>{row.email}</td>
                       <td>{row.totalTimings}</td>
                       <td>{row.eventsTracked}</td>
@@ -348,6 +500,8 @@ export default function ProgressPage() {
           )}
         </Card>
 
+        {selectedSwimmer && addTimingForm}
+
         <Card>
           <h2 className="text-xl font-semibold text-primary-300 mb-4">
             Swimmer Timing Details
@@ -355,8 +509,8 @@ export default function ProgressPage() {
 
           {!selectedSwimmer ? (
             <p className="text-gray-400">
-              Click a swimmer row above to view detailed timings and event
-              bests.
+              Click a swimmer above to see their timings and best times, or to
+              add a new timing for them.
             </p>
           ) : isLoadingSwimmer ? (
             <p className="text-gray-400">Loading swimmer details...</p>
@@ -446,110 +600,7 @@ export default function ProgressPage() {
       <h1 className="section-heading">Progress</h1>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <Card className="xl:col-span-2">
-          <h2 className="text-xl font-semibold text-primary-300 mb-4">
-            Add Timing
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Select
-              label="Event"
-              value={event}
-              onChange={(e) => setEvent(e.target.value as SwimmingEvent)}
-              options={SWIMMING_EVENTS.map((value) => ({
-                value,
-                label: value,
-              }))}
-            />
-            <Input
-              label="Time (MM:SS.MS or SS.MS)"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              placeholder="1:12.34"
-            />
-            <div className="w-full relative">
-              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-2">
-                Meet Name
-              </label>
-              <input
-                className="input-field w-full"
-                value={meetName}
-                onChange={(e) => {
-                  const nextValue = e.target.value;
-                  setMeetName(nextValue);
-                  setShowMeetSuggestions(true);
-
-                  const exactMatch = meetCatalog.find(
-                    (item) =>
-                      item.name.toLowerCase() ===
-                      nextValue.trim().toLowerCase(),
-                  );
-                  if (exactMatch) {
-                    setType(exactMatch.type);
-                    if (exactMatch.date) {
-                      setDate(
-                        new Date(exactMatch.date).toISOString().slice(0, 10),
-                      );
-                    }
-                  }
-                }}
-                onFocus={() => setShowMeetSuggestions(true)}
-                onBlur={() => {
-                  setTimeout(() => setShowMeetSuggestions(false), 120);
-                }}
-                placeholder="Search or enter meet/trial name"
-              />
-
-              {showMeetSuggestions && meetSuggestions.length > 0 && (
-                <div className="absolute z-40 mt-1 max-h-52 w-full overflow-auto rounded-lg border border-primary-500/30 bg-white dark:bg-dark-card shadow-lg">
-                  {meetSuggestions.map((item) => (
-                    <button
-                      type="button"
-                      key={item._id}
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-primary-500/10 flex items-center justify-between gap-2"
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        onSelectMeet(item);
-                      }}
-                    >
-                      <span className="text-slate-700 dark:text-gray-100">
-                        {item.name}
-                      </span>
-                      <span className="text-xs uppercase tracking-wide text-primary-300">
-                        {item.type}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <Input
-              label="Date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-            <Select
-              label="Type"
-              value={type}
-              onChange={(e) => setType(e.target.value as "trial" | "meet")}
-              options={[
-                { value: "trial", label: "Trial" },
-                { value: "meet", label: "Meet" },
-              ]}
-            />
-            <Input
-              label="Notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </div>
-
-          <div className="mt-4">
-            <Button onClick={onAddTiming} isLoading={isSubmitting}>
-              Save Timing
-            </Button>
-          </div>
-        </Card>
+        {addTimingForm}
 
         <Card>
           <h2 className="text-xl font-semibold text-primary-300 mb-4">Stats</h2>

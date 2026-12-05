@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import Card from "@/components/ui/Card";
 import { getAuthMeUser } from "@/lib/authMeClient";
 
@@ -101,7 +102,10 @@ export default function StatsPage() {
       setIsRoleLoaded(true);
     };
 
-    void load();
+    load().catch(() => {
+      toast.error("Failed to load stats. Please refresh the page.");
+      setIsRoleLoaded(true);
+    });
   }, []);
 
   const isManager = role === "admin" || role === "coach";

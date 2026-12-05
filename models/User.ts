@@ -6,6 +6,8 @@ export interface IUser {
   password: string;
   resetPasswordToken?: string;
   resetPasswordExpires?: Date;
+  resetPasswordRequestedAt?: Date | null;
+  resetPasswordAttempts?: number;
   isApproved: boolean;
   approvedAt?: Date;
   approvedBy?: string;
@@ -47,6 +49,13 @@ const userSchema = new Schema<IUser>(
     },
     resetPasswordExpires: {
       type: Date,
+    },
+    resetPasswordRequestedAt: {
+      type: Date,
+    },
+    resetPasswordAttempts: {
+      type: Number,
+      default: 0,
     },
     isApproved: {
       type: Boolean,

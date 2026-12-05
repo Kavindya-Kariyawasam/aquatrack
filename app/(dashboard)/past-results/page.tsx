@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { getAuthMeUser } from "@/lib/authMeClient";
 
@@ -20,7 +22,41 @@ type ResultRow = {
   round_used: string;
   source_page: string;
   extraction_notes: string;
+  isImported?: boolean;
 };
+
+type ImportedRow = {
+  meetName: string;
+  meetYear: string;
+  gender: Gender;
+  eventName: string;
+  rank: number;
+  swimmerName: string;
+  time: string;
+  notes?: string;
+};
+
+async function fetchImportedRows(): Promise<ResultRow[]> {
+  const response = await fetch("/api/results");
+  if (!response.ok) throw new Error("Imported results unavailable");
+  const data = (await response.json()) as { results?: ImportedRow[] };
+
+  return (data.results || []).map((row) => ({
+    meet_name: row.meetName,
+    meet_year: row.meetYear,
+    meet_type: "Meet",
+    gender: row.gender,
+    event_name: row.eventName,
+    rank: row.rank,
+    swimmer_name: row.swimmerName,
+    university: "MOR",
+    time: row.time,
+    round_used: "",
+    source_page: "",
+    extraction_notes: row.notes || "",
+    isImported: true,
+  }));
+}
 
 function parseCsvLine(line: string): string[] {
   // The source file may contain commas in extraction notes without strict quotes.
@@ -49,6 +85,8 @@ export default function PastResultsPage() {
   );
   const [rows, setRows] = useState<ResultRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [importText, setImportText] = useState("");
+  const [isImporting, setIsImporting] = useState(false);
   const [selectedMeetKey, setSelectedMeetKey] = useState("");
   const [openEventByGender, setOpenEventByGender] = useState<
     Partial<Record<Gender, string>>
@@ -61,6 +99,9 @@ export default function PastResultsPage() {
           getAuthMeUser(),
           fetch("/data/SLUG2025.csv"),
         ]);
+        if (!csvRes.ok) {
+          throw new Error("Results file unavailable");
+        }
         const csvText = await csvRes.text();
 
         if (user?.role) {
@@ -72,11 +113,6 @@ export default function PastResultsPage() {
           .split(/\r?\n/)
           .map((line) => line.trim())
           .filter(Boolean);
-
-        if (lines.length <= 1) {
-          setRows([]);
-          return;
-        }
 
         const parsedRows: ResultRow[] = lines
           .slice(1)
@@ -100,6 +136,12 @@ export default function PastResultsPage() {
           .filter((row) => row.event_name && row.rank >= 1 && row.rank <= 5);
 
         setRows(parsedRows);
+
+        // Loaded separately so a database problem still leaves the file results.
+        const importedRows = await fetchImportedRows();
+        setRows([...parsedRows, ...importedRows]);
+      } catch {
+        toast.error("Failed to load past results. Please refresh the page.");
       } finally {
         setIsLoading(false);
       }
@@ -107,6 +149,64 @@ export default function PastResultsPage() {
 
     void load();
   }, []);
+
+  const refreshImportedRows = async () => {
+    const importedRows = await fetchImportedRows();
+    setRows((previous) => [
+      ...previous.filter((row) => !row.isImported),
+      ...importedRows,
+    ]);
+  };
+
+  const onImport = async () => {
+    setIsImporting(true);
+    try {
+      const response = await fetch("/api/results", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: importText }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error || "Failed to import results");
+        return;
+      }
+
+      toast.success(`Imported ${data.imported} results`);
+      setImportText("");
+      setSelectedMeetKey("");
+      await refreshImportedRows();
+    } catch {
+      toast.error("Network error while importing results");
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const onDeleteMeet = async (meetName: string, meetYear: string) => {
+    if (!window.confirm(`Delete all imported results for ${meetName}?`)) {
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/results", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ meetName, meetYear }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error || "Failed to delete results");
+        return;
+      }
+
+      toast.success("Imported results deleted");
+      setSelectedMeetKey("");
+      await refreshImportedRows();
+    } catch {
+      toast.error("Network error while deleting results");
+    }
+  };
 
   const visibleGenders = useMemo(() => {
     if (role === "admin" || role === "coach") {
@@ -180,9 +280,10 @@ export default function PastResultsPage() {
   const rowsForEvent = (gender: Gender, eventName: string) => {
     return selectedMeetRows
       .filter((row) => row.gender === gender && row.event_name === eventName)
-      .sort((a, b) => a.rank - b.rank)
-      .slice(0, 5);
+      .sort((a, b) => (a.rank || 999) - (b.rank || 999));
   };
+
+  const importedMeet = selectedMeetRows.find((row) => row.isImported);
 
   if (isLoading) {
     return (
@@ -199,6 +300,35 @@ export default function PastResultsPage() {
     <div className="space-y-6">
       <h1 className="section-heading">Past Meet Results</h1>
 
+      {role === "admin" && (
+        <Card>
+          <h2 className="text-xl font-semibold text-primary-300 mb-3">
+            Import Results
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-gray-400 mb-3">
+            In the Results Log sheet, copy the rows you need together with the
+            header row, then paste them here. Importing a meet again replaces
+            its earlier results.
+          </p>
+          <textarea
+            className="input-field w-full min-h-28"
+            aria-label="Results to import"
+            placeholder="Meet, Year, Gender, Event, Relay?, Swimmer / team, Time, Place, Points, Notes"
+            value={importText}
+            onChange={(event) => setImportText(event.target.value)}
+          />
+          <div className="mt-3">
+            <Button
+              onClick={onImport}
+              isLoading={isImporting}
+              disabled={!importText.trim()}
+            >
+              Import Results
+            </Button>
+          </div>
+        </Card>
+      )}
+
       <Card>
         <h2 className="text-xl font-semibold text-primary-300 mb-3">
           Meet Selection
@@ -208,10 +338,12 @@ export default function PastResultsPage() {
         ) : (
           <div className="space-y-2">
             <p className="text-sm text-slate-600 dark:text-gray-400">
-              Showing top 5 finalists per event. Swimmers see gender-scoped
-              results by profile; coaches/admin see both.
+              {importedMeet
+                ? "Showing our own swimmers' results."
+                : "Showing the top 5 finalists per event."}
             </p>
             <select
+              aria-label="Meet"
               value={selectedMeetKey}
               onChange={(event) => setSelectedMeetKey(event.target.value)}
               className="input-field w-full md:w-auto min-w-[280px]"
@@ -222,6 +354,22 @@ export default function PastResultsPage() {
                 </option>
               ))}
             </select>
+            {role === "admin" && importedMeet && (
+              <div>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() =>
+                    void onDeleteMeet(
+                      importedMeet.meet_name,
+                      importedMeet.meet_year,
+                    )
+                  }
+                >
+                  Delete Imported Meet
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </Card>
@@ -264,7 +412,7 @@ export default function PastResultsPage() {
                           {eventName}
                         </span>
                         <span className="text-xs text-primary-300">
-                          {isOpen ? "Hide" : "Show top 5"}
+                          {isOpen ? "Hide" : "Show results"}
                         </span>
                       </button>
 
@@ -285,10 +433,10 @@ export default function PastResultsPage() {
                                   <tr
                                     key={`${gender}-${eventName}-${row.rank}-${row.swimmer_name}`}
                                   >
-                                    <td>{row.rank}</td>
+                                    <td>{row.rank || "-"}</td>
                                     <td>{row.swimmer_name}</td>
                                     <td>{row.university}</td>
-                                    <td>{row.time}</td>
+                                    <td>{row.time || row.extraction_notes || "-"}</td>
                                   </tr>
                                 ))}
                               </tbody>

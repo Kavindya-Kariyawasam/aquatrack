@@ -20,7 +20,14 @@ AquaTrack is a role-based swimming team management system built for the Universi
 - Team and statistics dashboards
 - Announcement publishing, status updates, and editing
 - Training set posting, generation, and private set requests
-- Past meet results viewer from static CSV data
+- Past meet results from static CSV data, plus an admin import for results
+  pasted from the team's "Results Log" sheet (stored in the database, not in
+  this public repository)
+- Admin-only finance page for income, expenses and notes
+- Notifications in the app and by email, sent by coaches and admins
+- Password reset with a code sent by email
+- Timing export (CSV) for coaches and admins, matching the columns of the
+  team's "Time Trials" sheet
 
 ## Project Setup
 
@@ -85,6 +92,7 @@ npm run admin:bootstrap -- --email captain@uom.lk --password StrongPass123 --nam
 
 - Coach:
   - Manage attendance and training sets
+  - Record timings for any swimmer and export all timings
   - Post and edit announcements
   - View team and stats pages
   - Manage swimmer set requests
@@ -93,6 +101,59 @@ npm run admin:bootstrap -- --email captain@uom.lk --password StrongPass123 --nam
   - All coach permissions
   - User approval and role assignment
   - System settings management
+
+## Email Setup
+
+Password reset codes and email notifications need these variables. Set them in
+`.env.local` for development and in Vercel Project Settings for the live app,
+then redeploy.
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=team-account@gmail.com
+SMTP_PASS=google_app_password
+SMTP_FROM=team-account@gmail.com
+```
+
+For Gmail, use an App Password (Google Account > Security > 2-Step
+Verification), not the normal account password. Gmail limits how many people an
+account can email each day.
+
+Without these settings, notifications still work inside the app. In development
+the reset code is printed in the terminal.
+
+## Notifications
+
+- Coaches and admins send them from Notifications, in the app, by email or both.
+- The app also notifies people by itself, in the app only, about new
+  announcements, leave requests, leave decisions and private training sets.
+
+## Password Reset
+
+- The code has 8 digits, works for 15 minutes and allows 5 tries.
+- A new code can be requested once a minute.
+
+## Entering Times
+
+- Type times as `m:ss.hh` (`1:05.32`) or `ss.hh` (`26.45`).
+- `1.05` means 1.05 seconds, not 1 minute 5 seconds. The app rejects times that
+  are faster than humanly possible for the event.
+
+### Copying timings into the Time Trials sheet
+
+1. Open Progress as a coach or admin and choose **Export timings (CSV)**.
+2. Copy Date, Trial / meet and Swimmer into columns A to C.
+3. Copy Event and Time into columns F and G, and Notes into column J.
+4. Leave Gender, Faculty, Seconds and PB? alone. They are formulas in the sheet.
+
+The export contains every timing, so copy only the new rows.
+
+## Practice Schedule
+
+A new installation starts with swimming on Monday, Tuesday and Thursday. An
+existing installation keeps the schedule saved in its database; an admin can
+change it under Attendance > Weekly Practice Schedule.
 
 ## Main App Routes
 
@@ -113,6 +174,8 @@ npm run admin:bootstrap -- --email captain@uom.lk --password StrongPass123 --nam
   - /announcements
   - /team
   - /admin
+  - /finance (admin only)
+  - /notifications
 
 ## Initial Admin Bootstrap
 

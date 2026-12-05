@@ -35,7 +35,10 @@ export default function RegisterPage() {
         return;
       }
 
-      toast.success("Account created. Please sign in.");
+      toast.success(
+        "Account created. You can sign in once an admin approves it.",
+        { duration: 8000 },
+      );
       router.push("/login");
     } catch {
       toast.error("Network error. Please try again.");
@@ -91,10 +94,16 @@ export default function RegisterPage() {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              aria-label="Password"
+              autoComplete="new-password"
+              placeholder="Choose a password"
               required
               minLength={8}
             />
+            <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">
+              Use 8 or more characters with an uppercase letter, a lowercase
+              letter, a number and a symbol.
+            </p>
           </div>
 
           <Button type="submit" className="w-full" isLoading={isLoading}>

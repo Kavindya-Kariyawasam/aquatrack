@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import Card from "@/components/ui/Card";
 import { getAuthMeUser } from "@/lib/authMeClient";
 import { formatDate } from "@/lib/utils";
@@ -31,20 +32,13 @@ export default function DashboardPage() {
   >([]);
 
   useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const user = await getAuthMeUser();
-        if (user?.role) {
-          setName(user.name || "Swimmer");
-          setRole(user.role || "swimmer");
-        }
-      } catch {
-        // no-op
-      }
-    };
-
     const loadStats = async () => {
       try {
+        const user = await getAuthMeUser();
+        const userRole = user?.role || "swimmer";
+        setName(user?.name || "Swimmer");
+        setRole(userRole);
+
         const [
           timingsRes,
           attendanceRes,
@@ -55,15 +49,16 @@ export default function DashboardPage() {
           fetch("/api/timings/stats"),
           fetch("/api/attendance"),
           fetch("/api/training-sets?limit=1"),
-          fetch("/api/announcements?status=active&limit=3"),
-          fetch("/api/users"),
+          fetch("/api/announcements?status=active&limit=100"),
+          // Swimmers are not allowed to list users.
+          userRole === "swimmer" ? null : fetch("/api/users"),
         ]);
 
         const timingsData = await timingsRes.json();
         const attendanceData = await attendanceRes.json();
         const trainingData = await trainingRes.json();
         const announcementsData = await announcementsRes.json();
-        const usersData = usersRes.ok ? await usersRes.json() : {};
+        const usersData = usersRes?.ok ? await usersRes.json() : {};
         const attendanceRecords = attendanceData?.records || [];
 
         setStats({
@@ -79,13 +74,14 @@ export default function DashboardPage() {
           announcementsCount: announcementsData?.announcements?.length || 0,
         });
 
-        setRecentAnnouncements(announcementsData?.announcements || []);
+        setRecentAnnouncements(
+          (announcementsData?.announcements || []).slice(0, 3),
+        );
       } catch {
-        // no-op
+        toast.error("Failed to load dashboard. Please refresh the page.");
       }
     };
 
-    void loadUser();
     void loadStats();
   }, []);
 
@@ -95,7 +91,7 @@ export default function DashboardPage() {
     ? [
         { label: "Pending Leave Requests", value: stats.pendingLeaveCount },
         { label: "Team Members", value: stats.usersCount },
-        { label: "Announcements", value: stats.announcementsCount },
+        { label: "Active Announcements", value: stats.announcementsCount },
       ]
     : [
         { label: "Timings Added", value: stats.totalTimings },

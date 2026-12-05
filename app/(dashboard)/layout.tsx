@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Menu, PanelLeftClose } from "lucide-react";
+import NotificationBell from "@/components/NotificationBell";
 import Button from "@/components/ui/Button";
 import { clearAuthMeCache, getAuthMeUser } from "@/lib/authMeClient";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,9 @@ const navItems = [
   { href: "/stats", label: "Stats" },
   { href: "/past-results", label: "Past Results" },
   { href: "/announcements", label: "Announcements" },
+  { href: "/notifications", label: "Notifications" },
   { href: "/team", label: "Team" },
+  { href: "/finance", label: "Finance" },
   { href: "/admin", label: "Admin" },
 ];
 
@@ -50,15 +53,22 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const darkEnabled = document.documentElement.classList.contains("dark");
     setIsDarkMode(darkEnabled);
+
+    // On phones the menu covers the page, so start with it closed.
+    if (window.innerWidth < 1024) {
+      setIsSidebarOpen(false);
+    }
   }, []);
 
   const visibleNavItems = useMemo(() => {
     if (role === "admin") return navItems;
     if (role === "coach")
-      return navItems.filter((item) => item.href !== "/admin");
+      return navItems.filter(
+        (item) => item.href !== "/admin" && item.href !== "/finance",
+      );
 
     return navItems.filter(
-      (item) => item.href !== "/admin" && item.href !== "/team",
+      (item) => !["/admin", "/finance", "/team"].includes(item.href),
     );
   }, [role]);
 
@@ -127,6 +137,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={pathname === item.href ? "page" : undefined}
+                onClick={() => {
+                  if (window.innerWidth < 1024) setIsSidebarOpen(false);
+                }}
                 className={cn(
                   "block px-3 py-2 rounded-lg border transition-all text-sm md:text-base",
                   pathname === item.href
@@ -146,7 +160,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               className="w-full text-sm md:text-base"
               onClick={toggleTheme}
             >
-              {isDarkMode ? "Switch To Light" : "Switch To Dark"}
+              {isDarkMode ? "Switch to Light" : "Switch to Dark"}
             </Button>
 
             <Button
@@ -163,7 +177,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <section className="flex-1 min-w-0 p-4 md:p-8 lg:h-full lg:overflow-y-auto lg:min-h-0">
-        <div className="mb-4 flex items-center">
+        <div className="mb-4 flex items-center justify-between">
           <button
             type="button"
             onClick={() => setIsSidebarOpen((prev) => !prev)}
@@ -173,6 +187,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           >
             {isSidebarOpen ? <PanelLeftClose size={18} /> : <Menu size={18} />}
           </button>
+          <NotificationBell />
         </div>
         {children}
       </section>
